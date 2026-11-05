@@ -44,6 +44,23 @@ A visualização funciona com os hooks, sem login nem custo extra. Há também u
 
 3. Abra a página. O botão "Simular atividade" gera eventos de exemplo para testar o visual sem uma sessão real.
 
+## Salas
+
+Cada agente fica numa sala do escritório (Recepção, Desenvolvimento, Qualidade, Git e PRs, Planejamento e Suporte). Agentes que não estão em nenhuma sala, como os de outras sessões, vão para "Visitantes". O nome da sala mostra quantas agentes estão trabalhando nela.
+
+Para montar as suas salas, adicione `rooms` ao `config.local.json`. Cada sala tem `id`, `name`, `theme` (`wood`, `carpet`, `tiles` ou `green`) e a lista `agents`. Os `id` `recepcao`, `dev`, `qualidade`, `git`, `planejamento` e `suporte` ganham decoração própria (sofá, racks, quadros de checklist, de branches e de kanban, arquivo).
+
+```json
+{
+  "rooms": [
+    { "id": "recepcao", "name": "Recepção", "theme": "carpet", "agents": ["claude"] },
+    { "id": "qualidade", "name": "Qualidade", "theme": "tiles", "agents": ["auditora", "qa"] }
+  ]
+}
+```
+
+O desenho fica em `public/scene.js` (pixel art em canvas, sem imagens). As personagens são todas mulheres, e o cabelo, a pele, a roupa e os acessórios de cada uma saem do nome da agente, então não mudam entre aberturas.
+
 ## Ordens pelo escritório (piloto)
 
 Clique no nome de um agente liberado, escreva a tarefa e envie. O servidor roda `claude -p --agent <nome>` na pasta de trabalho, e a resposta aparece ao vivo no painel. Cada agente guarda o seu `session-id` em `sessions.json`, então as ordens seguintes continuam a mesma conversa (`--resume`). "Nova conversa" começa outra.

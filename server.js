@@ -87,6 +87,25 @@ const TOKEN = crypto.randomBytes(16).toString('hex');
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 const orders = createOrders({ broadcast });
 
+const DEFAULT_ROOMS = [
+  { id: 'recepcao', name: 'Recepção', theme: 'carpet', agents: ['claude'] },
+  { id: 'dev', name: 'Desenvolvimento', theme: 'wood', agents: ['front-end', 'testes', 'banco-de-dados'] },
+  { id: 'qualidade', name: 'Qualidade', theme: 'tiles', agents: ['auditora', 'revisora', 'qa', 'ajustes'] },
+  { id: 'git', name: 'Git e PRs', theme: 'green', agents: ['commits', 'pull-requests'] },
+  { id: 'planejamento', name: 'Planejamento', theme: 'carpet', agents: ['planejadora', 'documentacao', 'mensagens'] },
+  { id: 'suporte', name: 'Suporte', theme: 'wood', agents: ['suporte'] },
+];
+
+const loadRooms = () => {
+  try {
+    const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.local.json'), 'utf8'));
+    if (Array.isArray(config.rooms) && config.rooms.length) return config.rooms;
+  } catch (error) {
+    return DEFAULT_ROOMS;
+  }
+  return DEFAULT_ROOMS;
+};
+
 const USAGE_FILE = path.join(__dirname, 'usage.json');
 let usageStore = {};
 try {
@@ -270,6 +289,18 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && url === '/scene.js') {
+    fs.readFile(path.join(__dirname, 'public', 'scene.js'), (error, data) => {
+      if (error) {
+        res.writeHead(404).end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(data);
+    });
+    return;
+  }
+
   if (req.method === 'GET' && url === '/favicon.ico') {
     res.writeHead(204).end();
     return;
@@ -282,7 +313,7 @@ const server = http.createServer((req, res) => {
       Connection: 'keep-alive',
     });
     loadRoster();
-    res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], feed, orders: orders.snapshot(), usage: usageStore })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], feed, orders: orders.snapshot(), usage: usageStore, rooms: loadRooms() })}\n\n`);
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;
