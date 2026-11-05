@@ -60,6 +60,29 @@ Sobre custo e login:
 - As rotas de ordem exigem um token gerado a cada início do servidor e conferem o `Host` e a `Origin`, para que outra página aberta no navegador não consiga disparar agentes.
 - Cada ordem tem limite de 10 minutos.
 
+## Limites de uso
+
+O cabeçalho mostra dois medidores da conta ativa: a janela de 5 horas e a semanal, com o percentual usado, a cor de alerta (âmbar a partir de 70%, vermelho a partir de 90%) e quando a janela reinicia. Os dados guardados são separados por conta, então ao trocar de conta com o `cswap` o painel mostra os números da conta que estiver ativa. Dado com mais de 30 minutos aparece esmaecido.
+
+A única fonte documentada desses números é a `statusLine` do Claude Code, então ela precisa estar ligada no `settings.local.json`:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "node \"C:/caminho/para/escritorio-agentes/statusline.js\""
+  }
+}
+```
+
+O script também imprime `5h 37% · 7d 78%` na barra de status do terminal. Se você já tem uma `statusLine`, ela é um objeto único: faça o seu script repassar a entrada para o `statusline.js`.
+
+Limitações da documentação oficial:
+
+- `rate_limits` só é enviado para assinaturas Pro, Max e Ultra, e só depois da primeira resposta de uma sessão. Para uma conta que não envia, o painel mostra "esta conta não informou".
+- A statusLine só roda com uma sessão ativa. Com tudo parado, o último valor recebido continua na tela.
+- Execuções automáticas (`claude -p`, usadas nas ordens) não rodam a statusLine.
+
 ## Privacidade
 
 O hook envia para o servidor local apenas: o evento, o nome da ferramenta, o nome do arquivo (sem o caminho), a primeira palavra do comando e o nome do agente. Nunca envia o conteúdo de arquivos, o comando inteiro nem prompts. O servidor escuta só em `127.0.0.1`.

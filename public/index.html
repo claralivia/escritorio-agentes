@@ -219,6 +219,43 @@ body {
 
 .account--warn { color: var(--amber); }
 
+.usage {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  color: var(--text-muted);
+  font: 500 12px/1 var(--font-mono);
+}
+
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meter--stale { opacity: .6; }
+
+.meter__bar {
+  width: 72px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--navy-line);
+  overflow: hidden;
+}
+
+.meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cyan);
+}
+
+.meter__fill--warn { background: var(--amber); }
+.meter__fill--hot { background: #ff5c3a; }
+
+.meter__value { color: var(--text); }
+
 .btn[disabled] {
   opacity: .5;
   cursor: not-allowed;
@@ -311,6 +348,7 @@ body {
   <h1 class="top__title">Meu escritório</h1>
   <span class="counter" id="counter">0 trabalhando</span>
   <span class="top__spacer"></span>
+  <span class="usage" id="usage"></span>
   <span class="account" id="account">conta: verificando</span>
   <span class="conn" id="conn"><span class="conn__dot"></span><span id="connText">conectando</span></span>
   <button class="btn" id="demoBtn" type="button">Simular atividade</button>
@@ -363,6 +401,10 @@ body {
   var detailEl = document.getElementById('detailInfo');
   var orderBox = document.getElementById('orderBox');
   var accountEl = document.getElementById('account');
+  var usageEl = document.getElementById('usage');
+  var usageByKey = {};
+  var activeKey = '';
+  var STALE_USAGE_MS = 30 * 60 * 1000;
   var TOKEN = '__OFFICE_TOKEN__';
   var orderable = [];
   var runningSet = {};
@@ -746,11 +788,69 @@ body {
     updateOrderControls();
   }
 
+  function resetText(resetsAt) {
+    if (!resetsAt) return '';
+    var left = resetsAt * 1000 - Date.now();
+    if (left <= 0) return 'janela reiniciada';
+    var minutes = Math.ceil(left / 60000);
+    if (minutes < 60) return 'reinicia em ' + minutes + 'min';
+    var hours = Math.floor(minutes / 60);
+    if (hours < 24) return 'reinicia em ' + hours + 'h' + pad2(minutes % 60);
+    return 'reinicia em ' + Math.floor(hours / 24) + 'd ' + (hours % 24) + 'h';
+  }
+
+  function buildMeter(name, win, stale) {
+    var expired = win.resetsAt && Date.now() > win.resetsAt * 1000;
+    var used = expired ? 0 : win.used;
+    var meter = document.createElement('span');
+    meter.className = 'meter' + (stale ? ' meter--stale' : '');
+    meter.title = name + ': ' + Math.round(used) + '% usado. ' + resetText(win.resetsAt);
+    var title = document.createElement('span');
+    title.textContent = name;
+    var bar = document.createElement('span');
+    bar.className = 'meter__bar';
+    var fill = document.createElement('span');
+    fill.className = 'meter__fill' + (used >= 90 ? ' meter__fill--hot' : used >= 70 ? ' meter__fill--warn' : '');
+    fill.style.width = used + '%';
+    bar.appendChild(fill);
+    var value = document.createElement('span');
+    value.className = 'meter__value';
+    value.textContent = Math.round(used) + '%';
+    var reset = document.createElement('span');
+    reset.textContent = resetText(win.resetsAt);
+    meter.appendChild(title);
+    meter.appendChild(bar);
+    meter.appendChild(value);
+    meter.appendChild(reset);
+    return meter;
+  }
+
+  function renderUsage() {
+    usageEl.textContent = '';
+    var entry = usageByKey[activeKey];
+    if (!activeKey) return;
+    var hasWindows = entry && (entry.fiveHour || entry.sevenDay);
+    if (!hasWindows) {
+      var empty = document.createElement('span');
+      empty.textContent = entry && entry.noLimitsSeenAt
+        ? 'limites: esta conta não informou'
+        : 'limites: aguardando dados';
+      empty.title = 'O percentual de uso só chega para assinaturas Pro, Max e Ultra, depois da primeira resposta de uma sessão com a statusLine ligada.';
+      usageEl.appendChild(empty);
+      return;
+    }
+    var stale = Date.now() - (entry.updatedAt || 0) > STALE_USAGE_MS;
+    if (entry.fiveHour) usageEl.appendChild(buildMeter('5h', entry.fiveHour, stale));
+    if (entry.sevenDay) usageEl.appendChild(buildMeter('semana', entry.sevenDay, stale));
+  }
+
   function loadAccount() {
     fetch('/account', { headers: { 'X-Office-Token': TOKEN } })
       .then(function (res) { return res.json(); })
       .then(function (account) {
         var ok = account.loggedIn && account.authMethod === 'claude.ai';
+        activeKey = (account.email || account.orgName || '').toLowerCase();
+        renderUsage();
         accountEl.className = 'account' + (ok ? '' : ' account--warn');
         if (!ok) {
           accountEl.textContent = 'atenção: login por assinatura inativo (' + (account.authMethod || account.error || 'sem login') + ')';
@@ -778,6 +878,8 @@ body {
         agents = {};
         data.agents.forEach(function (agent) { agents[agent.id] = agent; changedAt[agent.id] = agent.updated; });
         feedItems = data.feed;
+        usageByKey = data.usage || {};
+        renderUsage();
         orderable = (data.orders && data.orders.orderable) || [];
         talks = (data.orders && data.orders.transcripts) || {};
         runningSet = {};
@@ -798,6 +900,10 @@ body {
         if (data.running) runningSet[data.agent] = true;
         else delete runningSet[data.agent];
         if (selected === data.agent) updateOrderControls();
+      }
+      if (data.type === 'usage') {
+        usageByKey[data.key] = data.entry;
+        renderUsage();
       }
       if (data.type === 'order-reset') {
         delete talks[data.agent];
@@ -875,6 +981,7 @@ body {
   connect();
   loadAccount();
   setInterval(loadAccount, 60000);
+  setInterval(renderUsage, 30000);
   requestAnimationFrame(draw);
 })();
 </script>

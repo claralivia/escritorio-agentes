@@ -87,6 +87,40 @@ const TOKEN = crypto.randomBytes(16).toString('hex');
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 const orders = createOrders({ broadcast });
 
+const USAGE_FILE = path.join(__dirname, 'usage.json');
+let usageStore = {};
+try {
+  usageStore = JSON.parse(fs.readFileSync(USAGE_FILE, 'utf8'));
+} catch (error) {
+  usageStore = {};
+}
+
+const pickWindow = (win) => {
+  if (!win || typeof win.used_percentage !== 'number') return null;
+  return {
+    used: Math.max(0, Math.min(100, win.used_percentage)),
+    resetsAt: Number(win.resets_at) || 0,
+  };
+};
+
+const saveUsage = async (body) => {
+  const account = await orders.getAccount();
+  if (!account.loggedIn) return;
+  const key = (account.email || account.orgName || 'conta').toLowerCase();
+  const limits = (body && body.rate_limits) || {};
+  const fiveHour = pickWindow(limits.five_hour);
+  const sevenDay = pickWindow(limits.seven_day);
+  const previous = usageStore[key] || {};
+  const label = `${account.orgName || 'pessoal'} (${account.subscriptionType || 'plano'})`;
+  const hasLimits = !!(fiveHour || sevenDay);
+  const entry = hasLimits
+    ? { label, fiveHour, sevenDay, updatedAt: Date.now() }
+    : { ...previous, label, noLimitsSeenAt: Date.now() };
+  usageStore[key] = entry;
+  fs.writeFile(USAGE_FILE, JSON.stringify(usageStore, null, 2), () => {});
+  broadcast({ type: 'usage', key, entry });
+};
+
 const guarded = (req, res) => {
   const origin = req.headers.origin;
   const okHost = ALLOWED_HOSTS.has(req.headers.host);
@@ -248,7 +282,7 @@ const server = http.createServer((req, res) => {
       Connection: 'keep-alive',
     });
     loadRoster();
-    res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], feed, orders: orders.snapshot() })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], feed, orders: orders.snapshot(), usage: usageStore })}\n\n`);
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;
@@ -260,6 +294,18 @@ const server = http.createServer((req, res) => {
         const ev = JSON.parse(body);
         ingest(ev);
         if (!ev.demo) fs.appendFile(LOG_FILE, `${JSON.stringify({ ts: Date.now(), ...ev })}\n`, () => {});
+        res.writeHead(204).end();
+      } catch (error) {
+        res.writeHead(400).end();
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && url === '/usage') {
+    readBody(req, res, (body) => {
+      try {
+        saveUsage(JSON.parse(body)).catch(() => {});
         res.writeHead(204).end();
       } catch (error) {
         res.writeHead(400).end();

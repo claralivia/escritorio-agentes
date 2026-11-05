@@ -4,3 +4,4 @@ debug-keys.jsonl
 server.log
 config.local.json
 sessions.json
+usage.json
