@@ -1,0 +1,14 @@
+{
+  "name": "escritorio-agentes",
+  "version": "0.1.0",
+  "description": "Escritório visual local para acompanhar os agentes do Claude Code trabalhando",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

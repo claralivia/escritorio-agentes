@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meu escritório</title>
+<style>
+:root {
+  --navy: #0e1330;
+  --navy-soft: #171e45;
+  --navy-line: #262f63;
+  --cobalt: #2f5cff;
+  --cyan: #08c8e6;
+  --amber: #f5b301;
+  --green: #12b981;
+  --text: #e8ecff;
+  --text-muted: #9aa3d1;
+  --font-body: Inter, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono: ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--navy);
+  color: var(--text);
+  font: 400 14px/1.45 var(--font-body);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--navy-line);
+}
+
+.top__title {
+  margin: 0;
+  font: 700 18px/1.2 var(--font-body);
+}
+
+.top__spacer { flex: 1; }
+
+.conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font: 500 12px/1 var(--font-mono);
+}
+
+.conn__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+.conn--on .conn__dot { background: var(--green); }
+
+.counter {
+  font: 500 12px/1 var(--font-mono);
+  color: var(--text-muted);
+}
+
+.counter strong { color: var(--cyan); }
+
+.btn {
+  padding: 8px 14px;
+  border: 1px solid var(--navy-line);
+  border-radius: 8px;
+  background: var(--navy-soft);
+  color: var(--text);
+  font: 600 13px/1 var(--font-body);
+  cursor: pointer;
+}
+
+.btn:hover { border-color: var(--cobalt); }
+.btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.btn--on { background: var(--cobalt); border-color: var(--cobalt); }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  padding: 16px;
+}
+
+.stage {
+  position: relative;
+  align-self: start;
+  border: 1px solid var(--navy-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #cfd6ea;
+}
+
+.stage__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.seat {
+  position: absolute;
+  pointer-events: none;
+}
+
+.plate {
+  position: absolute;
+  left: 50%;
+  bottom: 2%;
+  max-width: 96%;
+  transform: translateX(-50%);
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--navy);
+  color: var(--text);
+  font: 600 11px/1.2 var(--font-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.plate:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.seat--selected .plate { background: var(--cobalt); }
+
+.plate__dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.seat--working .plate__dot { background: var(--cyan); }
+.seat--waiting .plate__dot { background: var(--amber); }
+.seat--done .plate__dot { background: var(--green); }
+
+.bubble {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  display: none;
+  max-width: 96%;
+  transform: translate(-50%, -4%);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--navy);
+  font: 500 11px/1.25 var(--font-body);
+  text-align: center;
+  box-shadow: 0 1px 0 rgba(14, 19, 48, .35);
+}
+
+.seat--working .bubble,
+.seat--waiting .bubble,
+.seat--done .bubble { display: block; }
+
+.seat--waiting .bubble { background: var(--amber); }
+.seat--done .bubble { background: #d9f7ec; }
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.panel {
+  padding: 14px;
+  border: 1px solid var(--navy-line);
+  border-radius: 12px;
+  background: var(--navy-soft);
+}
+
+.panel__title {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font: 700 11px/1 var(--font-mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.detail__name { margin: 0; font: 700 16px/1.2 var(--font-body); }
+.detail__role { margin: 6px 0 10px; color: var(--text-muted); font-size: 12px; }
+.detail__row { margin: 0; font-size: 13px; }
+.detail__row strong { color: var(--cyan); font-weight: 600; }
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 420px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.feed__item { font-size: 12px; }
+.feed__time { color: var(--text-muted); font: 500 11px/1 var(--font-mono); }
+.feed__agent { color: var(--cyan); font-weight: 600; }
+.feed__empty { color: var(--text-muted); font-size: 12px; }
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 class="top__title">Meu escritório</h1>
+  <span class="counter" id="counter">0 trabalhando</span>
+  <span class="top__spacer"></span>
+  <span class="conn" id="conn"><span class="conn__dot"></span><span id="connText">conectando</span></span>
+  <button class="btn" id="demoBtn" type="button">Simular atividade</button>
+</header>
+
+<main class="layout">
+  <section class="stage" id="stage" aria-label="Escritório com os agentes">
+    <canvas class="stage__canvas" id="canvas"></canvas>
+    <div id="seats"></div>
+  </section>
+
+  <aside class="side">
+    <section class="panel" id="detail" aria-live="polite">
+      <h2 class="panel__title">Agente</h2>
+      <p class="feed__empty">Clique no nome de um agente para ver os detalhes.</p>
+    </section>
+    <section class="panel">
+      <h2 class="panel__title">Ao vivo</h2>
+      <ul class="feed" id="feed"><li class="feed__empty">Nenhuma atividade ainda.</li></ul>
+    </section>
+  </aside>
+</main>
+
+<script>
+(function () {
+  var CELL_W = 84;
+  var CELL_H = 76;
+  var WALL = 22;
+  var PAD = 6;
+  var SKINS = ['#f2c9a0', '#d9a273', '#a8714a', '#7a4a2e', '#f6d7b8'];
+  var HAIRS = ['#2b1d12', '#5a3a1e', '#c9912c', '#1b1b1b', '#8a2f1d', '#d9d9d9'];
+  var SHIRTS = ['#2f5cff', '#08c8e6', '#14b8a6', '#ff5c3a', '#f5b301', '#12b981', '#8b5cf6', '#ec4899', '#1a2a7a', '#64748b', '#0ea5e9', '#84cc16'];
+  var MAIN_ID = 'claude';
+
+  var agents = {};
+  var order = [];
+  var feedItems = [];
+  var selected = null;
+  var changedAt = {};
+  var layout = { cols: 4, rows: 1, w: 0, h: 0 };
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var canvas = document.getElementById('canvas');
+  var ctx = canvas.getContext('2d');
+  var seatsEl = document.getElementById('seats');
+  var feedEl = document.getElementById('feed');
+  var detailEl = document.getElementById('detail');
+  var counterEl = document.getElementById('counter');
+  var connEl = document.getElementById('conn');
+  var connText = document.getElementById('connText');
+  var demoBtn = document.getElementById('demoBtn');
+
+  function hash(text) {
+    var h = 0;
+    for (var i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  function label(agent) {
+    return agent.id === MAIN_ID ? 'Claude (principal)' : agent.id;
+  }
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+  function clock(ts) {
+    var d = new Date(ts);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+
+  function elapsed(ms) {
+    var s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return s + 's';
+    return Math.floor(s / 60) + 'min ' + pad2(s % 60) + 's';
+  }
+
+  function statusText(status) {
+    if (status === 'working') return 'trabalhando';
+    if (status === 'waiting') return 'esperando você';
+    if (status === 'done') return 'concluiu';
+    return 'parado';
+  }
+
+  function sortOrder() {
+    order = Object.keys(agents).sort(function (a, b) {
+      if (a === MAIN_ID) return -1;
+      if (b === MAIN_ID) return 1;
+      if (agents[a].kind !== agents[b].kind) return agents[a].kind === 'mine' ? -1 : 1;
+      return a.localeCompare(b);
+    });
+  }
+
+  function computeLayout() {
+    var narrow = window.innerWidth < 560;
+    layout.cols = narrow ? 2 : 4;
+    layout.rows = Math.max(1, Math.ceil(order.length / layout.cols));
+    layout.w = layout.cols * CELL_W;
+    layout.h = WALL + layout.rows * CELL_H + PAD;
+    canvas.width = layout.w;
+    canvas.height = layout.h;
+  }
+
+  function buildSeats() {
+    seatsEl.textContent = '';
+    order.forEach(function (id, index) {
+      var col = index % layout.cols;
+      var row = Math.floor(index / layout.cols);
+      var seat = document.createElement('div');
+      seat.className = 'seat';
+      seat.dataset.id = id;
+      seat.style.left = (col * CELL_W) / layout.w * 100 + '%';
+      seat.style.top = (WALL + row * CELL_H) / layout.h * 100 + '%';
+      seat.style.width = CELL_W / layout.w * 100 + '%';
+      seat.style.height = CELL_H / layout.h * 100 + '%';
+
+      var bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      var plate = document.createElement('button');
+      plate.className = 'plate';
+      plate.type = 'button';
+      plate.addEventListener('click', function () {
+        selected = id;
+        refreshSeats();
+        renderDetail();
+      });
+      var dot = document.createElement('span');
+      dot.className = 'plate__dot';
+      var name = document.createElement('span');
+      name.className = 'plate__name';
+      plate.appendChild(dot);
+      plate.appendChild(name);
+      seat.appendChild(bubble);
+      seat.appendChild(plate);
+      seatsEl.appendChild(seat);
+    });
+    refreshSeats();
+  }
+
+  function refreshSeats() {
+    Array.prototype.forEach.call(seatsEl.children, function (seat) {
+      var agent = agents[seat.dataset.id];
+      if (!agent) return;
+      seat.className = 'seat seat--' + agent.status + (selected === agent.id ? ' seat--selected' : '');
+      seat.querySelector('.plate__name').textContent = label(agent);
+      seat.querySelector('.plate').title = agent.role || label(agent);
+      seat.querySelector('.bubble').textContent = agent.task || statusText(agent.status);
+    });
+    var working = order.filter(function (id) { return agents[id].status === 'working'; }).length;
+    counterEl.innerHTML = '<strong>' + working + '</strong> trabalhando';
+  }
+
+  function renderDetail() {
+    var agent = selected && agents[selected];
+    if (!agent) return;
+    var since = changedAt[agent.id] || agent.updated;
+    detailEl.textContent = '';
+    var title = document.createElement('h2');
+    title.className = 'panel__title';
+    title.textContent = 'Agente';
+    var name = document.createElement('p');
+    name.className = 'detail__name';
+    name.textContent = label(agent);
+    var role = document.createElement('p');
+    role.className = 'detail__role';
+    role.textContent = agent.role || '';
+    var status = document.createElement('p');
+    status.className = 'detail__row';
+    status.innerHTML = 'Estado: <strong></strong>';
+    status.querySelector('strong').textContent = statusText(agent.status) + (agent.status === 'idle' ? '' : ' há ' + elapsed(Date.now() - since));
+    var task = document.createElement('p');
+    task.className = 'detail__row';
+    task.textContent = agent.task ? 'Agora: ' + agent.task : '';
+    detailEl.appendChild(title);
+    detailEl.appendChild(name);
+    detailEl.appendChild(role);
+    detailEl.appendChild(status);
+    detailEl.appendChild(task);
+  }
+
+  function renderFeed() {
+    feedEl.textContent = '';
+    if (!feedItems.length) {
+      var empty = document.createElement('li');
+      empty.className = 'feed__empty';
+      empty.textContent = 'Nenhuma atividade ainda.';
+      feedEl.appendChild(empty);
+      return;
+    }
+    feedItems.slice().reverse().slice(0, 60).forEach(function (item) {
+      var li = document.createElement('li');
+      li.className = 'feed__item';
+      var time = document.createElement('span');
+      time.className = 'feed__time';
+      time.textContent = clock(item.ts) + ' ';
+      var who = document.createElement('span');
+      who.className = 'feed__agent';
+      who.textContent = agents[item.agent] ? label(agents[item.agent]) : item.agent;
+      var text = document.createElement('span');
+      text.textContent = ' ' + item.text;
+      li.appendChild(time);
+      li.appendChild(who);
+      li.appendChild(text);
+      feedEl.appendChild(li);
+    });
+  }
+
+  function setAgent(agent) {
+    var known = agents[agent.id];
+    if (!known || known.status !== agent.status) changedAt[agent.id] = Date.now();
+    var isNew = !known;
+    agents[agent.id] = agent;
+    if (isNew) {
+      sortOrder();
+      computeLayout();
+      buildSeats();
+      return;
+    }
+    refreshSeats();
+    if (selected === agent.id) renderDetail();
+  }
+
+  function rect(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), w, h);
+  }
+
+  function drawRoom() {
+    var x;
+    var y;
+    for (y = 0; y < layout.h; y += 8) {
+      for (x = 0; x < layout.w; x += 8) {
+        rect(x, y, 8, 8, ((x + y) / 8) % 2 ? '#dfe5f4' : '#d3daee');
+      }
+    }
+    rect(0, 0, layout.w, WALL, '#1a2a7a');
+    rect(0, WALL - 3, layout.w, 3, '#0e1330');
+    for (x = 10; x < layout.w - 20; x += 42) {
+      rect(x, 4, 24, 12, '#08c8e6');
+      rect(x, 4, 24, 2, '#7fdcea');
+      rect(x + 11, 4, 2, 12, '#1a2a7a');
+    }
+  }
+
+  function drawDesk(x0, y0, agent, frame) {
+    var status = agent.status;
+    rect(x0 + 40, y0 + 44, 4, 6, '#3a3f5c');
+    rect(x0 + 22, y0 + 52, 46, 4, '#7a4f2a');
+    rect(x0 + 20, y0 + 48, 50, 6, '#a67143');
+    rect(x0 + 20, y0 + 48, 50, 1, '#c78f5b');
+    rect(x0 + 22, y0 + 56, 3, 14, '#6b4423');
+    rect(x0 + 65, y0 + 56, 3, 14, '#6b4423');
+    rect(x0 + 40, y0 + 40, 14, 3, '#2a2f55');
+    rect(x0 + 32, y0 + 22, 30, 20, '#1b2142');
+    var screen = '#0e1330';
+    if (status === 'working') screen = frame % 2 ? '#0aa6c0' : '#08c8e6';
+    if (status === 'waiting') screen = '#f5b301';
+    if (status === 'done') screen = '#12b981';
+    rect(x0 + 34, y0 + 24, 26, 16, screen);
+    if (status === 'working') {
+      for (var i = 0; i < 4; i += 1) {
+        var len = 6 + ((frame + i * 3) % 5) * 3;
+        rect(x0 + 36, y0 + 26 + i * 3, len, 1, '#0e1330');
+      }
+    }
+    if (status === 'done') {
+      rect(x0 + 42, y0 + 32, 2, 3, '#0e1330');
+      rect(x0 + 44, y0 + 34, 2, 2, '#0e1330');
+      rect(x0 + 46, y0 + 28, 2, 7, '#0e1330');
+    }
+    rect(x0 + 38, y0 + 46, 18, 2, '#3a3f5c');
+  }
+
+  function drawPerson(x0, y0, agent, frame) {
+    var h = hash(agent.id);
+    var skin = SKINS[h % SKINS.length];
+    var hair = HAIRS[(h >> 3) % HAIRS.length];
+    var shirt = agent.id === MAIN_ID ? '#2f5cff' : SHIRTS[(h >> 5) % SHIRTS.length];
+    var status = agent.status;
+    var seated = status === 'working';
+    var bob = reduceMotion || seated ? 0 : (frame % 4 < 2 ? 0 : 1);
+    var px = x0 + 8;
+    var py = y0 + (seated ? 24 : 14) + bob;
+
+    if (seated) rect(px - 1, y0 + 44, 18, 12, '#3a3f5c');
+    rect(px + 2, py, 10, 10, skin);
+    rect(px + 2, py, 10, 3, hair);
+    if (!seated || frame % 8 < 7) {
+      rect(px + 4, py + 5, 2, 2, '#1b1b1b');
+      rect(px + 8, py + 5, 2, 2, '#1b1b1b');
+    }
+    rect(px, py + 10, 14, 14, shirt);
+
+    if (status === 'working') {
+      var lift = frame % 2 ? 0 : 2;
+      rect(px + 12, py + 14 + lift, 12, 3, shirt);
+      rect(px + 22, py + 14 + lift, 3, 3, skin);
+      rect(px + 12, py + 19 - lift, 12, 3, shirt);
+      rect(px + 22, py + 19 - lift, 3, 3, skin);
+    } else if (status === 'waiting') {
+      rect(px - 3, py + 12, 3, 10, shirt);
+      rect(px + 14, py + 2, 3, 12, shirt);
+      rect(px + 14, py - 1, 3, 3, skin);
+    } else if (status === 'done') {
+      rect(px - 3, py + 2, 3, 10, shirt);
+      rect(px - 3, py - 1, 3, 3, skin);
+      rect(px + 14, py + 2, 3, 10, shirt);
+      rect(px + 14, py - 1, 3, 3, skin);
+    } else {
+      rect(px - 3, py + 11, 3, 11, shirt);
+      rect(px + 14, py + 11, 3, 11, shirt);
+    }
+
+    if (!seated) {
+      rect(px + 1, py + 24, 5, 14, '#26305f');
+      rect(px + 8, py + 24, 5, 14, '#26305f');
+      rect(px, py + 38, 6, 3, '#101531');
+      rect(px + 8, py + 38, 6, 3, '#101531');
+    }
+  }
+
+  function draw(time) {
+    var frame = reduceMotion ? 0 : Math.floor(time / 260);
+    drawRoom();
+    order.forEach(function (id, index) {
+      var x0 = (index % layout.cols) * CELL_W;
+      var y0 = WALL + Math.floor(index / layout.cols) * CELL_H;
+      var agent = agents[id];
+      drawDesk(x0, y0, agent, frame);
+      drawPerson(x0, y0, agent, frame);
+    });
+    requestAnimationFrame(draw);
+  }
+
+  function setConn(on) {
+    connEl.className = 'conn' + (on ? ' conn--on' : '');
+    connText.textContent = on ? 'ao vivo' : 'reconectando';
+  }
+
+  function connect() {
+    var source = new EventSource('/events');
+    source.onopen = function () { setConn(true); };
+    source.onerror = function () { setConn(false); };
+    source.onmessage = function (message) {
+      var data = JSON.parse(message.data);
+      if (data.type === 'snapshot') {
+        agents = {};
+        data.agents.forEach(function (agent) { agents[agent.id] = agent; changedAt[agent.id] = agent.updated; });
+        feedItems = data.feed;
+        sortOrder();
+        computeLayout();
+        buildSeats();
+        renderFeed();
+        renderDetail();
+        return;
+      }
+      if (data.type === 'agent') setAgent(data.agent);
+      if (data.type === 'feed') {
+        feedItems.push(data.item);
+        if (feedItems.length > 120) feedItems.shift();
+        renderFeed();
+      }
+    };
+  }
+
+  var demoTimer = null;
+  var DEMO_TOOLS = [
+    { tool: 'Read', file: 'Menu.vue' },
+    { tool: 'Grep' },
+    { tool: 'Edit', file: 'Cartao.vue' },
+    { tool: 'Bash', cmd: 'npm' },
+    { tool: 'mcp__playwright__browser_click' },
+    { tool: 'Write', file: 'notas.md' }
+  ];
+
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  }
+
+  function demoTick() {
+    var pool = order.filter(function (id) { return id !== MAIN_ID; });
+    if (!pool.length) return;
+    var id = pool[Math.floor(Math.random() * pool.length)];
+    var roll = Math.random();
+    if (roll < 0.15) {
+      post('/event', { demo: true, hook: 'SubagentStop', agent: id });
+      return;
+    }
+    if (roll < 0.25) {
+      post('/event', { demo: true, hook: 'Notification', agent: id, text: 'precisa de aprovação' });
+      return;
+    }
+    if (roll < 0.4) {
+      post('/event', { demo: true, hook: 'PreToolUse', agent: null, tool: 'Agent', target: id, desc: 'tarefa de exemplo' });
+      return;
+    }
+    var pick = DEMO_TOOLS[Math.floor(Math.random() * DEMO_TOOLS.length)];
+    post('/event', Object.assign({ demo: true, hook: 'PreToolUse', agent: id }, pick));
+  }
+
+  demoBtn.addEventListener('click', function () {
+    if (demoTimer) {
+      clearInterval(demoTimer);
+      demoTimer = null;
+      demoBtn.classList.remove('btn--on');
+      demoBtn.textContent = 'Simular atividade';
+      post('/reset');
+      return;
+    }
+    demoBtn.classList.add('btn--on');
+    demoBtn.textContent = 'Parar simulação';
+    demoTick();
+    demoTimer = setInterval(demoTick, 1100);
+  });
+
+  setInterval(function () { if (selected) renderDetail(); }, 1000);
+  window.addEventListener('resize', function () {
+    var cols = window.innerWidth < 560 ? 2 : 4;
+    if (cols === layout.cols) return;
+    computeLayout();
+    buildSeats();
+  });
+
+  sortOrder();
+  computeLayout();
+  connect();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
