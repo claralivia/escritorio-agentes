@@ -2,3 +2,5 @@ node_modules/
 events.jsonl
 debug-keys.jsonl
 server.log
+config.local.json
+sessions.json

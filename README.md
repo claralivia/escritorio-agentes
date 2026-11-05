@@ -2,7 +2,7 @@
 
 Página local em pixel art que mostra os agentes do Claude Code trabalhando, como um escritório. Cada agente de `~/.claude/agents` tem uma mesa e um boneco. O boneco muda conforme o estado: parado, trabalhando, esperando você ou concluído. Um balão mostra o que ele está fazendo, e a lateral traz o feed ao vivo.
 
-Versão 1: só visualização. As ordens continuam sendo dadas no Claude Code.
+A visualização funciona com os hooks, sem login nem custo extra. Há também um piloto de ordens: agentes liberados em `config.local.json` recebem tarefas pela própria página (veja "Ordens pelo escritório").
 
 ## Requisitos
 
@@ -44,6 +44,22 @@ Versão 1: só visualização. As ordens continuam sendo dadas no Claude Code.
 
 3. Abra a página. O botão "Simular atividade" gera eventos de exemplo para testar o visual sem uma sessão real.
 
+## Ordens pelo escritório (piloto)
+
+Clique no nome de um agente liberado, escreva a tarefa e envie. O servidor roda `claude -p --agent <nome>` na pasta de trabalho, e a resposta aparece ao vivo no painel. Cada agente guarda o seu `session-id` em `sessions.json`, então as ordens seguintes continuam a mesma conversa (`--resume`). "Nova conversa" começa outra.
+
+1. Copie `config.example.json` para `config.local.json` e ajuste:
+   - `workdir`: a pasta onde o agente trabalha (carrega o `CLAUDE.md`, a memória do projeto e os hooks dela).
+   - `orderable`: os agentes liberados, cada um com `allowedTools` (o que roda sem pedir) e `disallowedTools`. O que não estiver liberado é negado e aparece como "bloqueado por permissão".
+2. Reinicie o servidor.
+
+Sobre custo e login:
+
+- O processo usa o login de assinatura do `claude` já ativo na máquina. As variáveis `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` e as de Bedrock, Vertex e Foundry são removidas do ambiente dele, e a ordem é recusada se o método de login não for `claude.ai`. O consumo sai do limite da assinatura da conta ativa.
+- O cabeçalho mostra a conta ativa (lida de `claude auth status`). Evite trocar de conta com um agente rodando.
+- As rotas de ordem exigem um token gerado a cada início do servidor e conferem o `Host` e a `Origin`, para que outra página aberta no navegador não consiga disparar agentes.
+- Cada ordem tem limite de 10 minutos.
+
 ## Privacidade
 
 O hook envia para o servidor local apenas: o evento, o nome da ferramenta, o nome do arquivo (sem o caminho), a primeira palavra do comando e o nome do agente. Nunca envia o conteúdo de arquivos, o comando inteiro nem prompts. O servidor escuta só em `127.0.0.1`.
@@ -60,5 +76,6 @@ O agente de cada evento vem do campo `agent_type` do payload. Eventos sem esse c
 
 ## Limites
 
-- Só mostra o que os hooks informam. Não controla os agentes.
+- Sem `config.local.json`, nenhum agente recebe ordens e a página só mostra o que os hooks informam.
+- As ordens não têm aprovação de permissão pela página ainda: o que não está em `allowedTools` é negado.
 - Um agente em estado "trabalhando" volta a "parado" depois de 3 minutos sem eventos.

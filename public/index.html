@@ -212,6 +212,95 @@ body {
 .feed__agent { color: var(--cyan); font-weight: 600; }
 .feed__empty { color: var(--text-muted); font-size: 12px; }
 
+.account {
+  color: var(--text-muted);
+  font: 500 12px/1 var(--font-mono);
+}
+
+.account--warn { color: var(--amber); }
+
+.btn[disabled] {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.order {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--navy-line);
+}
+
+.order__note {
+  margin: 14px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.order__label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font: 700 11px/1 var(--font-mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.order__text {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px;
+  border: 1px solid var(--navy-line);
+  border-radius: 8px;
+  background: var(--navy);
+  color: var(--text);
+  font: 400 13px/1.4 var(--font-body);
+  resize: vertical;
+}
+
+.order__text:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 1px;
+}
+
+.order__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.order__error {
+  margin: 8px 0 0;
+  color: var(--amber);
+  font-size: 12px;
+}
+
+.talk {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.talk__item {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--navy);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.talk__item--order { background: var(--cobalt); }
+.talk__item--tool { color: var(--text-muted); font-family: var(--font-mono); }
+.talk__item--denied,
+.talk__item--error { color: var(--amber); }
+.talk__item--done { color: var(--green); }
+
 @media (max-width: 860px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
 }
@@ -222,6 +311,7 @@ body {
   <h1 class="top__title">Meu escritório</h1>
   <span class="counter" id="counter">0 trabalhando</span>
   <span class="top__spacer"></span>
+  <span class="account" id="account">conta: verificando</span>
   <span class="conn" id="conn"><span class="conn__dot"></span><span id="connText">conectando</span></span>
   <button class="btn" id="demoBtn" type="button">Simular atividade</button>
 </header>
@@ -233,9 +323,12 @@ body {
   </section>
 
   <aside class="side">
-    <section class="panel" id="detail" aria-live="polite">
-      <h2 class="panel__title">Agente</h2>
-      <p class="feed__empty">Clique no nome de um agente para ver os detalhes.</p>
+    <section class="panel" id="detail">
+      <div id="detailInfo">
+        <h2 class="panel__title">Agente</h2>
+        <p class="feed__empty">Clique no nome de um agente para ver os detalhes.</p>
+      </div>
+      <div id="orderBox"></div>
     </section>
     <section class="panel">
       <h2 class="panel__title">Ao vivo</h2>
@@ -267,7 +360,17 @@ body {
   var ctx = canvas.getContext('2d');
   var seatsEl = document.getElementById('seats');
   var feedEl = document.getElementById('feed');
-  var detailEl = document.getElementById('detail');
+  var detailEl = document.getElementById('detailInfo');
+  var orderBox = document.getElementById('orderBox');
+  var accountEl = document.getElementById('account');
+  var TOKEN = '__OFFICE_TOKEN__';
+  var orderable = [];
+  var runningSet = {};
+  var talks = {};
+  var talkEl = null;
+  var sendBtn = null;
+  var stopBtn = null;
+  var newBtn = null;
   var counterEl = document.getElementById('counter');
   var connEl = document.getElementById('conn');
   var connText = document.getElementById('connText');
@@ -344,6 +447,7 @@ body {
         selected = id;
         refreshSeats();
         renderDetail();
+        buildOrderBox();
       });
       var dot = document.createElement('span');
       dot.className = 'plate__dot';
@@ -553,6 +657,112 @@ body {
     requestAnimationFrame(draw);
   }
 
+  function addTalk(item) {
+    if (!talkEl) return;
+    var li = document.createElement('li');
+    li.className = 'talk__item talk__item--' + item.kind;
+    li.textContent = (item.kind === 'order' ? 'Você: ' : '') + item.text;
+    talkEl.appendChild(li);
+    talkEl.scrollTop = talkEl.scrollHeight;
+  }
+
+  function updateOrderControls() {
+    if (!sendBtn) return;
+    var busy = !!runningSet[selected];
+    sendBtn.disabled = busy;
+    newBtn.disabled = busy;
+    stopBtn.disabled = !busy;
+  }
+
+  function buildOrderBox() {
+    orderBox.textContent = '';
+    talkEl = null;
+    sendBtn = null;
+    if (!selected) return;
+    if (orderable.indexOf(selected) < 0) {
+      var note = document.createElement('p');
+      note.className = 'order__note';
+      note.textContent = 'Este agente ainda não recebe ordens por aqui. Por enquanto, só o piloto.';
+      orderBox.appendChild(note);
+      return;
+    }
+    var box = document.createElement('div');
+    box.className = 'order';
+    var label = document.createElement('label');
+    label.className = 'order__label';
+    label.htmlFor = 'orderText';
+    label.textContent = 'Ordem para ' + selected;
+    var area = document.createElement('textarea');
+    area.className = 'order__text';
+    area.id = 'orderText';
+    var actions = document.createElement('div');
+    actions.className = 'order__actions';
+    sendBtn = document.createElement('button');
+    sendBtn.className = 'btn btn--on';
+    sendBtn.type = 'button';
+    sendBtn.textContent = 'Enviar ordem';
+    stopBtn = document.createElement('button');
+    stopBtn.className = 'btn';
+    stopBtn.type = 'button';
+    stopBtn.textContent = 'Parar';
+    newBtn = document.createElement('button');
+    newBtn.className = 'btn';
+    newBtn.type = 'button';
+    newBtn.textContent = 'Nova conversa';
+    var error = document.createElement('p');
+    error.className = 'order__error';
+    talkEl = document.createElement('ul');
+    talkEl.className = 'talk';
+    talkEl.setAttribute('aria-live', 'polite');
+
+    sendBtn.addEventListener('click', function () {
+      var text = area.value.trim();
+      if (!text) return;
+      error.textContent = '';
+      post('/order', { agent: selected, text: text }).then(function (res) {
+        if (res.status === 202) {
+          area.value = '';
+          return null;
+        }
+        return res.json().then(function (body) { error.textContent = body.error || 'erro ' + res.status; });
+      });
+    });
+    stopBtn.addEventListener('click', function () { post('/stop', { agent: selected }); });
+    newBtn.addEventListener('click', function () { post('/new-session', { agent: selected }); });
+    area.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) sendBtn.click();
+    });
+
+    actions.appendChild(sendBtn);
+    actions.appendChild(stopBtn);
+    actions.appendChild(newBtn);
+    box.appendChild(label);
+    box.appendChild(area);
+    box.appendChild(actions);
+    box.appendChild(error);
+    box.appendChild(talkEl);
+    orderBox.appendChild(box);
+    (talks[selected] || []).forEach(addTalk);
+    updateOrderControls();
+  }
+
+  function loadAccount() {
+    fetch('/account', { headers: { 'X-Office-Token': TOKEN } })
+      .then(function (res) { return res.json(); })
+      .then(function (account) {
+        var ok = account.loggedIn && account.authMethod === 'claude.ai';
+        accountEl.className = 'account' + (ok ? '' : ' account--warn');
+        if (!ok) {
+          accountEl.textContent = 'atenção: login por assinatura inativo (' + (account.authMethod || account.error || 'sem login') + ')';
+          return;
+        }
+        var until = account.loginExpiresAt ? new Date(account.loginExpiresAt) : null;
+        var untilText = until ? ' · login até ' + pad2(until.getDate()) + '/' + pad2(until.getMonth() + 1) : '';
+        accountEl.textContent = 'conta: ' + (account.orgName || 'pessoal') + ' (' + account.subscriptionType + ')' + untilText;
+      })
+      .catch(function () { accountEl.textContent = 'conta: indisponível'; });
+  }
+
   function setConn(on) {
     connEl.className = 'conn' + (on ? ' conn--on' : '');
     connText.textContent = on ? 'ao vivo' : 'reconectando';
@@ -568,12 +778,30 @@ body {
         agents = {};
         data.agents.forEach(function (agent) { agents[agent.id] = agent; changedAt[agent.id] = agent.updated; });
         feedItems = data.feed;
+        orderable = (data.orders && data.orders.orderable) || [];
+        talks = (data.orders && data.orders.transcripts) || {};
+        runningSet = {};
+        ((data.orders && data.orders.running) || []).forEach(function (id) { runningSet[id] = true; });
         sortOrder();
         computeLayout();
         buildSeats();
         renderFeed();
         renderDetail();
         return;
+      }
+      if (data.type === 'order') {
+        talks[data.agent] = talks[data.agent] || [];
+        talks[data.agent].push(data.item);
+        if (selected === data.agent) addTalk(data.item);
+      }
+      if (data.type === 'run') {
+        if (data.running) runningSet[data.agent] = true;
+        else delete runningSet[data.agent];
+        if (selected === data.agent) updateOrderControls();
+      }
+      if (data.type === 'order-reset') {
+        delete talks[data.agent];
+        if (selected === data.agent) buildOrderBox();
       }
       if (data.type === 'agent') setAgent(data.agent);
       if (data.type === 'feed') {
@@ -595,7 +823,7 @@ body {
   ];
 
   function post(url, body) {
-    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Office-Token': TOKEN }, body: body ? JSON.stringify(body) : undefined });
   }
 
   function demoTick() {
@@ -645,6 +873,8 @@ body {
   sortOrder();
   computeLayout();
   connect();
+  loadAccount();
+  setInterval(loadAccount, 60000);
   requestAnimationFrame(draw);
 })();
 </script>

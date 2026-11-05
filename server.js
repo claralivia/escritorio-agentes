@@ -2,6 +2,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
+const { createOrders } = require('./orders');
 
 const PORT = Number(process.env.OFFICE_PORT) || 4747;
 const HOST = '127.0.0.1';
@@ -79,6 +81,20 @@ const ensureAgent = (id) => {
 const broadcast = (payload) => {
   const line = `data: ${JSON.stringify(payload)}\n\n`;
   clients.forEach((res) => res.write(line));
+};
+
+const TOKEN = crypto.randomBytes(16).toString('hex');
+const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+const orders = createOrders({ broadcast });
+
+const guarded = (req, res) => {
+  const origin = req.headers.origin;
+  const okHost = ALLOWED_HOSTS.has(req.headers.host);
+  const okOrigin = !origin || ALLOWED_HOSTS.has(origin.replace(/^https?:\/\//, ''));
+  const okToken = req.headers['x-office-token'] === TOKEN;
+  if (okHost && okOrigin && okToken) return true;
+  res.writeHead(403).end();
+  return false;
 };
 
 const setStatus = (agent, status, task, tool) => {
@@ -208,7 +224,7 @@ const serveIndex = (res) => {
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(data);
+    res.end(data.toString('utf8').replace('__OFFICE_TOKEN__', TOKEN));
   });
 };
 
@@ -232,7 +248,7 @@ const server = http.createServer((req, res) => {
       Connection: 'keep-alive',
     });
     loadRoster();
-    res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], feed })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], feed, orders: orders.snapshot() })}\n\n`);
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;
@@ -252,9 +268,39 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && url === '/reset') {
-    agents.forEach((agent) => setStatus(agent, 'idle', '', ''));
-    res.writeHead(204).end();
+  if (req.method === 'GET' && url === '/account') {
+    if (!guarded(req, res)) return;
+    orders.getAccount().then((account) => {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(account));
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && ['/reset', '/order', '/stop', '/new-session'].includes(url)) {
+    if (!guarded(req, res)) return;
+    readBody(req, res, async (body) => {
+      let data = {};
+      try {
+        data = JSON.parse(body || '{}');
+      } catch (error) {
+        res.writeHead(400).end();
+        return;
+      }
+      if (url === '/reset') {
+        agents.forEach((agent) => setStatus(agent, 'idle', '', ''));
+        res.writeHead(204).end();
+        return;
+      }
+      if (url === '/order') {
+        const result = await orders.start(data.agent, data.text);
+        res.writeHead(result.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: result.error || null }));
+        return;
+      }
+      const done = url === '/stop' ? orders.stop(data.agent) : orders.newSession(data.agent);
+      res.writeHead(done ? 204 : 409).end();
+    });
     return;
   }
 

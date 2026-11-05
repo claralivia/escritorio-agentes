@@ -1,0 +1,9 @@
+{
+  "workdir": "C:/caminho/da/pasta/onde/os/agentes/trabalham",
+  "orderable": {
+    "nome-do-agente": {
+      "allowedTools": ["Read", "Grep", "Glob", "Bash(git diff *)"],
+      "disallowedTools": ["Edit", "Write", "NotebookEdit"]
+    }
+  }
+}
