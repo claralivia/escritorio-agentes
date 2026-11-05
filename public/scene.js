@@ -32,13 +32,13 @@
     var h = hash(id);
     return {
       skin: SKINS[h % SKINS.length],
-      hair: HAIRS[(h >> 3) % HAIRS.length],
-      style: STYLES[(h >> 6) % STYLES.length],
-      top: id === 'claude' ? '#2f5cff' : TOPS[(h >> 9) % TOPS.length],
-      bottom: BOTTOMS[(h >> 12) % BOTTOMS.length],
-      glasses: (h >> 15) % 3 === 0,
-      skirt: (h >> 17) % 2 === 0,
-      gear: (h >> 19) % 3
+      hair: HAIRS[(h >>> 3) % HAIRS.length],
+      style: STYLES[(h >>> 6) % STYLES.length],
+      top: id === 'claude' ? '#2f5cff' : TOPS[(h >>> 9) % TOPS.length],
+      bottom: BOTTOMS[(h >>> 12) % BOTTOMS.length],
+      glasses: (h >>> 15) % 3 === 0,
+      skirt: (h >>> 17) % 2 === 0,
+      gear: (h >>> 19) % 3
     };
   }
 
