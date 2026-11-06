@@ -1,9 +1,18 @@
 {
   "workdir": "C:/caminho/da/pasta/onde/os/agentes/trabalham",
   "orderable": {
-    "nome-do-agente": {
-      "allowedTools": ["Read", "Grep", "Glob", "Bash(git diff *)"],
+    "agente-de-leitura": {
+      "allowedTools": ["Read", "Grep", "Glob", "Bash(git diff *)", "Bash(git log *)"],
       "disallowedTools": ["Edit", "Write", "NotebookEdit"]
+    },
+    "agente-que-escreve": {
+      "allowedTools": ["Read", "Grep", "Glob"],
+      "disallowedTools": []
     }
-  }
+  },
+  "rooms": [
+    { "id": "recepcao", "name": "Recepção", "theme": "carpet", "agents": ["claude"] },
+    { "id": "qualidade", "name": "Qualidade", "theme": "tiles", "agents": ["agente-de-leitura"] },
+    { "id": "dev", "name": "Desenvolvimento", "theme": "wood", "agents": ["agente-que-escreve"] }
+  ]
 }

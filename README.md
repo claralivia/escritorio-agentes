@@ -2,7 +2,7 @@
 
 Página local em pixel art que mostra os agentes do Claude Code trabalhando, como um escritório. Cada agente de `~/.claude/agents` tem uma mesa e um boneco. O boneco muda conforme o estado: parado, trabalhando, esperando você ou concluído. Um balão mostra o que ele está fazendo, e a lateral traz o feed ao vivo.
 
-A visualização funciona com os hooks, sem login nem custo extra. Há também um piloto de ordens: agentes liberados em `config.local.json` recebem tarefas pela própria página (veja "Ordens pelo escritório").
+A visualização funciona com os hooks, sem login nem custo extra. Agentes liberados em `config.local.json` também recebem tarefas pela própria página, com aprovação de permissões (veja "Ordens pelo escritório").
 
 ## Requisitos
 
@@ -61,7 +61,22 @@ Para montar as suas salas, adicione `rooms` ao `config.local.json`. Cada sala te
 
 O desenho fica em `public/scene.js` (pixel art em canvas, sem imagens). As personagens são todas mulheres, e o cabelo, a pele, a roupa e os acessórios de cada uma saem do nome da agente, então não mudam entre aberturas.
 
-## Ordens pelo escritório (piloto)
+A cena se ajusta ao tamanho da janela: ela escolhe quantas salas por linha dão o maior tamanho e não tem barra de rolagem.
+
+## Vida no escritório
+
+- **Passeios:** agentes paradas que ficam na fileira de baixo da sala passam pelo corredor, às vezes entram na sala ao lado e voltam. Quando recebem trabalho, voltam e sentam. Também tomam café de vez em quando.
+- **Dia e noite:** o escritório escurece à noite, as janelas mostram estrelas e lua, e as luminárias acendem. Para ver outro horário, abra `http://127.0.0.1:4747/?hora=22`.
+- **Detalhes:** relógio de parede com a hora real, quadros, bebedouro, cafeteira e uma gata dormindo na recepção.
+- **Modo de cada agente:** um ícone na etiqueta mostra se ela só lê (👁) ou também escreve (✎), a partir das ferramentas do arquivo dela em `~/.claude/agents`.
+- **Personalizar:** clique numa agente e abra "Personalizar" para trocar cabelo, pele, blusa, saia ou calça, penteado, óculos e saia. Fica salvo em `characters.json`. "Restaurar original" desfaz.
+- **Hoje:** o painel mostra o tempo de trabalho, as tarefas concluídas e a quantidade de ações de cada agente no dia. Os dados ficam em `history.json` (30 dias).
+
+## Avisos
+
+Os botões "Avisos" e "Som" no topo ligam notificações do navegador e um bipe quando uma agente precisa de você, pede aprovação ou termina um trabalho de mais de 10 segundos, e quando um limite de uso passa de 80% ou de 95%. A notificação do sistema só aparece se a aba não estiver em foco, e o navegador pede permissão na primeira vez. A escolha fica salva no navegador.
+
+## Ordens pelo escritório
 
 Clique no nome de um agente liberado, escreva a tarefa e envie. O servidor roda `claude -p --agent <nome>` na pasta de trabalho, e a resposta aparece ao vivo no painel. Cada agente guarda o seu `session-id` em `sessions.json`, então as ordens seguintes continuam a mesma conversa (`--resume`). "Nova conversa" começa outra.
 
@@ -69,6 +84,13 @@ Clique no nome de um agente liberado, escreva a tarefa e envie. O servidor roda 
    - `workdir`: a pasta onde o agente trabalha (carrega o `CLAUDE.md`, a memória do projeto e os hooks dela).
    - `orderable`: os agentes liberados, cada um com `allowedTools` (o que roda sem pedir) e `disallowedTools`. O que não estiver liberado é negado e aparece como "bloqueado por permissão".
 2. Reinicie o servidor.
+
+Aprovação de permissões:
+
+- Quando uma agente tenta algo que não está em `allowedTools`, a ordem termina e aparece um cartão "Precisa de aprovação" com o pedido exato (o comando ou o arquivo). A etiqueta da agente também avisa.
+- **Aprovar** roda a agente de novo, na mesma conversa, liberando só aquele pedido naquela execução. **Aprovar até reiniciar** vale também para as próximas ordens dela, até o servidor reiniciar ou você começar uma nova conversa. **Recusar** descarta o pedido.
+- Para comandos de shell a regra é o comando exato. Comandos com parênteses, asterisco ou quebra de linha não podem ser liberados com segurança e só aceitam "Recusar". Para `Edit`, `Write` e `NotebookEdit` a liberação vale para qualquer arquivo durante aquela execução, e o cartão avisa isso.
+- O `config.example.json` mostra uma agente só de leitura e outra que escreve: a que escreve começa só com leitura liberada e tudo o mais passa pela sua aprovação.
 
 Sobre custo e login:
 
@@ -102,7 +124,7 @@ Limitações da documentação oficial:
 
 ## Privacidade
 
-O hook envia para o servidor local apenas: o evento, o nome da ferramenta, o nome do arquivo (sem o caminho), a primeira palavra do comando e o nome do agente. Nunca envia o conteúdo de arquivos, o comando inteiro nem prompts. O servidor escuta só em `127.0.0.1`.
+O hook envia para o servidor local apenas: o evento, o nome da ferramenta, o nome do arquivo (sem o caminho), a primeira palavra do comando, a descrição curta que o Claude escreve para cada comando (até 70 caracteres, usada no balão) e o nome do agente. Nunca envia o conteúdo de arquivos, o comando inteiro nem prompts. O servidor escuta só em `127.0.0.1`.
 
 Os eventos ficam em `events.jsonl` e as chaves dos payloads em `debug-keys.jsonl`. Ambos estão no `.gitignore`.
 
@@ -117,5 +139,6 @@ O agente de cada evento vem do campo `agent_type` do payload. Eventos sem esse c
 ## Limites
 
 - Sem `config.local.json`, nenhum agente recebe ordens e a página só mostra o que os hooks informam.
-- As ordens não têm aprovação de permissão pela página ainda: o que não está em `allowedTools` é negado.
+- Só um agente deve usar o navegador do Playwright por vez. A página não impede dois ao mesmo tempo.
+- Para o servidor subir sozinho com o Windows, crie um atalho para `iniciar-silencioso.vbs` na pasta `shell:startup` (Win+R). Para desligar, apague o atalho. O script roda o servidor sem janela e grava o log em `server.log`.
 - Um agente em estado "trabalhando" volta a "parado" depois de 3 minutos sem eventos.

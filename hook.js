@@ -45,7 +45,10 @@ const buildEvent = (payload) => {
     event.target = input.subagent_type || 'general-purpose';
     event.desc = typeof input.description === 'string' ? input.description.slice(0, 80) : '';
   }
-  if (event.tool === 'Bash' || event.tool === 'PowerShell') event.cmd = firstWord(input.command);
+  if (event.tool === 'Bash' || event.tool === 'PowerShell') {
+    event.cmd = firstWord(input.command);
+    if (typeof input.description === 'string') event.note = input.description.slice(0, 70);
+  }
   const file = base(input.file_path || input.notebook_path);
   if (file) event.file = file;
   if (event.hook === 'Notification') event.text = typeof payload.message === 'string' ? payload.message.slice(0, 80) : '';

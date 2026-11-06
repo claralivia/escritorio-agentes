@@ -35,13 +35,24 @@ const shorten = (text, max) => {
   return text.length > max ? `${text.slice(0, max - 1).trim()}…` : text;
 };
 
-const makeAgent = (id, role, kind) => ({
+const splitList = (value) => (value || '').split(',').map((item) => item.trim()).filter(Boolean);
+
+const modeOf = (meta) => {
+  const tools = splitList(meta.tools);
+  const blocked = splitList(meta.disallowedTools);
+  if (tools.length) return tools.some((tool) => /^(Edit|Write|NotebookEdit)$/.test(tool)) ? 'write' : 'read';
+  return blocked.includes('Edit') && blocked.includes('Write') ? 'read' : 'write';
+};
+
+const makeAgent = (id, role, kind, mode) => ({
   id,
   role: shorten(role || '', 140),
   kind,
+  mode: mode || 'write',
   status: 'idle',
   task: '',
   tool: '',
+  workStart: 0,
   updated: Date.now(),
   since: Date.now(),
 });
@@ -62,9 +73,10 @@ const loadRoster = () => {
       const id = meta.name || path.basename(file, '.md');
       if (agents.has(id)) {
         agents.get(id).role = shorten(meta.description || '', 140);
+        agents.get(id).mode = modeOf(meta);
         return;
       }
-      agents.set(id, makeAgent(id, meta.description, 'mine'));
+      agents.set(id, makeAgent(id, meta.description, 'mine', modeOf(meta)));
     } catch (error) {
       // arquivo ilegível é ignorado
     }
@@ -104,6 +116,39 @@ const loadRooms = () => {
     return DEFAULT_ROOMS;
   }
   return DEFAULT_ROOMS;
+};
+
+const CHARACTERS_FILE = path.join(__dirname, 'characters.json');
+const STYLE_IDS = ['long', 'bob', 'bun', 'pony', 'curly'];
+const COLOR = /^#[0-9a-f]{6}$/i;
+let characters = {};
+try {
+  characters = JSON.parse(fs.readFileSync(CHARACTERS_FILE, 'utf8'));
+} catch (error) {
+  characters = {};
+}
+
+const cleanLook = (look) => {
+  const out = {};
+  if (!look || typeof look !== 'object') return out;
+  ['skin', 'hair', 'top', 'bottom'].forEach((key) => {
+    if (typeof look[key] === 'string' && COLOR.test(look[key])) out[key] = look[key].toLowerCase();
+  });
+  if (STYLE_IDS.includes(look.style)) out.style = look.style;
+  ['glasses', 'skirt'].forEach((key) => {
+    if (typeof look[key] === 'boolean') out[key] = look[key];
+  });
+  return out;
+};
+
+const saveCharacter = (agentId, look) => {
+  if (!/^[A-Za-z0-9_-]+$/.test(agentId || '')) return false;
+  const clean = cleanLook(look);
+  if (Object.keys(clean).length) characters[agentId] = clean;
+  else delete characters[agentId];
+  fs.writeFile(CHARACTERS_FILE, JSON.stringify(characters, null, 2), () => {});
+  broadcast({ type: 'characters', characters });
+  return true;
 };
 
 const USAGE_FILE = path.join(__dirname, 'usage.json');
@@ -150,7 +195,49 @@ const guarded = (req, res) => {
   return false;
 };
 
+const HISTORY_FILE = path.join(__dirname, 'history.json');
+const HISTORY_DAYS = 30;
+let history = {};
+try {
+  history = JSON.parse(fs.readFileSync(HISTORY_FILE, 'utf8'));
+} catch (error) {
+  history = {};
+}
+
+const dayKey = () => {
+  const d = new Date();
+  const pad = (n) => (n < 10 ? `0${n}` : String(n));
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+const todayStats = (id) => {
+  const key = dayKey();
+  history[key] = history[key] || {};
+  history[key][id] = history[key][id] || { workedMs: 0, done: 0, tools: 0 };
+  return history[key][id];
+};
+
+let historyTimer = null;
+const touchHistory = () => {
+  if (historyTimer) return;
+  historyTimer = setTimeout(() => {
+    historyTimer = null;
+    Object.keys(history).sort().slice(0, -HISTORY_DAYS).forEach((key) => delete history[key]);
+    fs.writeFile(HISTORY_FILE, JSON.stringify(history), () => {});
+    broadcast({ type: 'history', day: history[dayKey()] || {} });
+  }, 3000);
+};
+
+const closeWork = (agent) => {
+  if (!agent.workStart) return;
+  todayStats(agent.id).workedMs += Date.now() - agent.workStart;
+  agent.workStart = 0;
+  touchHistory();
+};
+
 const setStatus = (agent, status, task, tool) => {
+  if (agent.status !== 'working' && status === 'working') agent.workStart = Date.now();
+  if (agent.status === 'working' && status !== 'working') closeWork(agent);
   agent.status = status;
   agent.task = task ?? agent.task;
   agent.tool = tool ?? agent.tool;
@@ -167,7 +254,10 @@ const describeTool = (ev) => {
   if (tool === 'NotebookEdit') return `editando ${file || 'notebook'}`;
   if (tool === 'Grep') return 'pesquisando no código';
   if (tool === 'Glob') return 'procurando arquivos';
-  if (tool === 'Bash' || tool === 'PowerShell') return cmd ? `rodando ${cmd}` : 'rodando comando';
+  if (tool === 'Bash' || tool === 'PowerShell') {
+    if (ev.note) return `rodando: ${shorten(ev.note, 60)}`;
+    return cmd ? `rodando ${cmd}` : 'rodando comando';
+  }
   if (tool === 'WebFetch' || tool === 'WebSearch') return 'pesquisando na web';
   if (tool === 'Agent' || tool === 'Task') return `chamando ${target || 'agente'}${desc ? `: ${shorten(desc, 50)}` : ''}`;
   if (/^Task(Create|Update|List|Get)|TodoWrite/.test(tool)) return 'organizando tarefas';
@@ -205,6 +295,8 @@ const ingest = (ev) => {
     const text = describeTool(ev);
     setStatus(agent, 'working', text, ev.tool);
     pushFeed(agent.id, text);
+    todayStats(agent.id).tools += 1;
+    touchHistory();
     if ((ev.tool === 'Agent' || ev.tool === 'Task') && ev.target) {
       const target = ensureAgent(ev.target);
       const task = ev.desc ? shorten(ev.desc, 60) : 'recebeu uma tarefa';
@@ -233,6 +325,7 @@ const ingest = (ev) => {
   }
 
   if (hook === 'SubagentStop' || hook === 'Stop') {
+    if (agent.status === 'working') todayStats(agent.id).done += 1;
     setStatus(agent, 'done', 'terminou', '');
     pushFeed(agent.id, 'terminou');
     scheduleIdle(agent);
@@ -313,7 +406,7 @@ const server = http.createServer((req, res) => {
       Connection: 'keep-alive',
     });
     loadRoster();
-    res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], feed, orders: orders.snapshot(), usage: usageStore, rooms: loadRooms() })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: 'snapshot', agents: [...agents.values()], feed, orders: orders.snapshot(), usage: usageStore, rooms: loadRooms(), history: history[dayKey()] || {}, characters })}\n\n`);
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;
@@ -354,7 +447,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && ['/reset', '/order', '/stop', '/new-session'].includes(url)) {
+  if (req.method === 'POST' && ['/reset', '/order', '/stop', '/new-session', '/approve', '/deny', '/character'].includes(url)) {
     if (!guarded(req, res)) return;
     readBody(req, res, async (body) => {
       let data = {};
@@ -373,6 +466,22 @@ const server = http.createServer((req, res) => {
         const result = await orders.start(data.agent, data.text);
         res.writeHead(result.status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: result.error || null }));
+        return;
+      }
+      if (url === '/approve') {
+        const ids = Array.isArray(data.ids) ? data.ids.filter((id) => typeof id === 'string') : [];
+        const result = await orders.approve(data.agent, ids, data.scope === 'session' ? 'session' : 'once');
+        res.writeHead(result.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: result.error || null }));
+        return;
+      }
+      if (url === '/deny') {
+        const ids = Array.isArray(data.ids) ? data.ids.filter((id) => typeof id === 'string') : [];
+        res.writeHead(orders.deny(data.agent, ids) ? 204 : 409).end();
+        return;
+      }
+      if (url === '/character') {
+        res.writeHead(saveCharacter(data.agent, data.look) ? 204 : 400).end();
         return;
       }
       const done = url === '/stop' ? orders.stop(data.agent) : orders.newSession(data.agent);

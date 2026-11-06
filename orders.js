@@ -9,7 +9,9 @@ const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 const ACCOUNT_CACHE_MS = 30 * 1000;
 const MAX_TRANSCRIPT = 200;
 const MAX_ORDER_CHARS = 4000;
+const MAX_SUMMARY = 300;
 const AGENT_NAME = /^[A-Za-z0-9_-]+$/;
+const SHELL_SPECIAL = /[()*\r\n]/;
 const STRIPPED_ENV = [
   'ANTHROPIC_API_KEY',
   'ANTHROPIC_AUTH_TOKEN',
@@ -65,12 +67,35 @@ const describeToolUse = (block) => {
   return file ? `${block.name}: ${file}` : block.name;
 };
 
+const buildApproval = (denial) => {
+  const tool = denial && denial.tool_name;
+  if (typeof tool !== 'string' || !tool) return null;
+  const input = denial.tool_input || {};
+  const command = typeof input.command === 'string' ? input.command : '';
+  const target = input.file_path || input.path || input.notebook_path || '';
+  const isShell = tool === 'Bash' || tool === 'PowerShell';
+  const label = isShell ? command : (target ? `${tool}: ${target}` : tool);
+  let rule = tool;
+  if (isShell) rule = command && !SHELL_SPECIAL.test(command) ? `${tool}(${command})` : null;
+  return {
+    id: crypto.randomUUID(),
+    tool,
+    rule,
+    label: (label || tool).slice(0, MAX_SUMMARY),
+    broad: !!rule && rule === tool && !tool.startsWith('mcp__'),
+  };
+};
+
+const unique = (list) => [...new Set(list.filter(Boolean))];
+
 const createOrders = ({ broadcast }) => {
   const config = loadConfig();
   const claudePath = resolveClaude(config.claudePath);
   const sessions = readJson(SESSIONS_FILE, {});
   const transcripts = new Map();
   const running = new Map();
+  const pending = new Map();
+  const sessionAllow = new Map();
   let accountCache = { at: 0, value: null };
 
   const saveSessions = () => {
@@ -88,6 +113,12 @@ const createOrders = ({ broadcast }) => {
 
   const setRunning = (agent, value) => {
     broadcast({ type: 'run', agent, running: value });
+  };
+
+  const setPending = (agent, list) => {
+    if (list.length) pending.set(agent, list);
+    else pending.delete(agent);
+    broadcast({ type: 'approvals', agent, list });
   };
 
   const getAccount = () =>
@@ -140,19 +171,20 @@ const createOrders = ({ broadcast }) => {
     }
     if (data.type !== 'result') return;
     (data.permission_denials || []).forEach((denial) => {
-      note(agent, 'denied', `bloqueado por permissão: ${denial.tool_name}`);
+      const approval = buildApproval(denial);
+      if (!approval) return;
+      state.denials.push(approval);
+      note(agent, 'denied', `precisa de aprovação: ${approval.label}`);
     });
     if (data.is_error) note(agent, 'error', data.result || 'a execução terminou com erro');
     if (!data.is_error && data.result && data.result !== state.lastText) note(agent, 'text', data.result);
   };
 
-  const start = async (agent, text) => {
+  const run = async (agent, prompt, shown, extraAllowed) => {
     const rule = config.orderable[agent];
     if (!AGENT_NAME.test(agent) || !rule) return { status: 403, error: 'agente não liberado para receber ordens' };
     if (!claudePath) return { status: 500, error: 'executável do claude não encontrado' };
     if (running.has(agent)) return { status: 409, error: 'o agente já está trabalhando' };
-    const order = typeof text === 'string' ? text.trim() : '';
-    if (!order || order.length > MAX_ORDER_CHARS) return { status: 400, error: 'ordem vazia ou longa demais' };
 
     const account = await getAccount();
     if (!account.loggedIn || account.authMethod !== 'claude.ai') {
@@ -161,6 +193,8 @@ const createOrders = ({ broadcast }) => {
 
     const session = sessions[agent] || { id: crypto.randomUUID(), started: false };
     sessions[agent] = session;
+    const allowed = unique([...(rule.allowedTools || []), ...(sessionAllow.get(agent) || []), ...extraAllowed]);
+    const denied = unique(rule.disallowedTools || []);
     const args = [
       '-p',
       '--agent', agent,
@@ -168,9 +202,10 @@ const createOrders = ({ broadcast }) => {
       '--output-format', 'stream-json',
       '--verbose',
       '--permission-prompts', 'none',
-      '--allowedTools', (rule.allowedTools || []).join(','),
-      '--disallowedTools', (rule.disallowedTools || []).join(','),
     ];
+    if (allowed.length) args.push('--allowedTools', allowed.join(','));
+    if (denied.length) args.push('--disallowedTools', denied.join(','));
+
     const child = spawn(claudePath, args, {
       cwd: config.workdir,
       env: cleanEnv(),
@@ -178,10 +213,11 @@ const createOrders = ({ broadcast }) => {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     running.set(agent, child);
+    setPending(agent, []);
     setRunning(agent, true);
-    note(agent, 'order', order);
+    note(agent, 'order', shown);
 
-    const state = { sawSession: false, lastText: '' };
+    const state = { sawSession: false, lastText: '', denials: [] };
     let buffer = '';
     let stderr = '';
     const timer = setTimeout(() => child.kill(), RUN_TIMEOUT_MS);
@@ -206,10 +242,46 @@ const createOrders = ({ broadcast }) => {
       if (code !== 0 && code !== null) note(agent, 'error', stderr.trim() || `saiu com código ${code}`);
       running.delete(agent);
       setRunning(agent, false);
+      const seen = new Set();
+      setPending(agent, state.denials.filter((item) => {
+        const key = item.rule || item.label;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }));
       note(agent, 'done', 'ordem concluída');
     });
-    child.stdin.end(order);
+    child.stdin.end(prompt);
     return { status: 202 };
+  };
+
+  const start = async (agent, text) => {
+    const order = typeof text === 'string' ? text.trim() : '';
+    if (!order || order.length > MAX_ORDER_CHARS) return { status: 400, error: 'ordem vazia ou longa demais' };
+    return run(agent, order, order, []);
+  };
+
+  const approve = async (agent, ids, scope) => {
+    const list = pending.get(agent) || [];
+    const chosen = list.filter((item) => ids.includes(item.id) && item.rule);
+    if (!chosen.length) return { status: 404, error: 'nenhum pedido de aprovação válido' };
+    const rules = chosen.map((item) => item.rule);
+    const labels = chosen.map((item) => item.label).join('; ');
+    if (scope === 'session') {
+      const current = sessionAllow.get(agent) || [];
+      sessionAllow.set(agent, unique([...current, ...rules]));
+    }
+    const prompt = `O usuário concedeu a permissão que estava bloqueada: ${labels}. Continue a tarefa de onde parou.`;
+    return run(agent, prompt, `Permissão concedida: ${labels}`, rules);
+  };
+
+  const deny = (agent, ids) => {
+    const list = pending.get(agent) || [];
+    const rest = list.filter((item) => !ids.includes(item.id));
+    if (rest.length === list.length) return false;
+    setPending(agent, rest);
+    note(agent, 'error', 'pedido recusado por você');
+    return true;
   };
 
   const stop = (agent) => {
@@ -224,7 +296,9 @@ const createOrders = ({ broadcast }) => {
     if (running.has(agent)) return false;
     delete sessions[agent];
     transcripts.delete(agent);
+    sessionAllow.delete(agent);
     saveSessions();
+    setPending(agent, []);
     broadcast({ type: 'order-reset', agent });
     return true;
   };
@@ -233,9 +307,10 @@ const createOrders = ({ broadcast }) => {
     orderable: Object.keys(config.orderable),
     running: [...running.keys()],
     transcripts: Object.fromEntries(transcripts),
+    approvals: Object.fromEntries(pending),
   });
 
-  return { start, stop, newSession, snapshot, getAccount };
+  return { start, approve, deny, stop, newSession, snapshot, getAccount };
 };
 
 module.exports = { createOrders };

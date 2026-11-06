@@ -13,6 +13,7 @@
   --cyan: #08c8e6;
   --amber: #f5b301;
   --green: #12b981;
+  --red: #ff5c3a;
   --text: #e8ecff;
   --text-muted: #9aa3d1;
   --font-body: Inter, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
@@ -36,8 +37,8 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
-  padding: 14px 16px;
+  gap: 10px 18px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--navy-line);
 }
 
@@ -83,7 +84,7 @@ body {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 16px;
+  gap: 6px 18px;
   color: var(--text-muted);
   font: 500 12px/1 var(--font-mono);
 }
@@ -92,13 +93,24 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--navy-line);
+  border-radius: 999px;
+  background: var(--navy-soft);
 }
 
 .meter--stale { opacity: .6; }
+.meter--warn { border-color: var(--amber); }
+.meter--hot { border-color: var(--red); animation: pulse 1.6s ease-in-out infinite; }
+
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 92, 58, .45); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 92, 58, 0); }
+}
 
 .meter__bar {
-  width: 72px;
-  height: 8px;
+  width: 110px;
+  height: 10px;
   border-radius: 999px;
   background: var(--navy-line);
   overflow: hidden;
@@ -112,9 +124,10 @@ body {
 }
 
 .meter__fill--warn { background: var(--amber); }
-.meter__fill--hot { background: #ff5c3a; }
+.meter__fill--hot { background: var(--red); }
 
-.meter__value { color: var(--text); }
+.meter__value { color: var(--text); font-weight: 700; }
+.meter__alert { color: var(--red); font-weight: 700; }
 
 .btn {
   padding: 8px 14px;
@@ -129,6 +142,8 @@ body {
 .btn:hover { border-color: var(--cobalt); }
 .btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .btn--on { background: var(--cobalt); border-color: var(--cobalt); }
+.btn--small { padding: 6px 10px; font-size: 12px; }
+.btn--danger { border-color: var(--red); }
 
 .btn[disabled] {
   opacity: .5;
@@ -139,7 +154,7 @@ body {
   display: grid;
   flex: 1;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   grid-template-rows: minmax(0, 1fr);
   gap: 16px;
   padding: 12px 16px;
@@ -227,8 +242,15 @@ body {
   background: var(--text-muted);
 }
 
+.plate__mode {
+  margin-left: 4px;
+  font-size: 9px;
+  opacity: .85;
+}
+
 .seat--working .plate__dot { background: var(--cyan); }
-.seat--waiting .plate__dot { background: var(--amber); }
+.seat--waiting .plate__dot,
+.seat--approval .plate__dot { background: var(--amber); }
 .seat--done .plate__dot { background: var(--green); }
 
 .bubble {
@@ -253,9 +275,11 @@ body {
 
 .seat--working .bubble,
 .seat--waiting .bubble,
+.seat--approval .bubble,
 .seat--done .bubble { display: -webkit-box; }
 
-.seat--waiting .bubble { background: var(--amber); }
+.seat--waiting .bubble,
+.seat--approval .bubble { background: var(--amber); }
 .seat--done .bubble { background: #d9f7ec; }
 
 .side {
@@ -282,6 +306,23 @@ body {
   text-transform: uppercase;
 }
 
+.badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.badge__chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--navy);
+  color: var(--cyan);
+  font: 700 10px/1.2 var(--font-mono);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
 .detail__name { margin: 0; font: 700 16px/1.2 var(--font-body); }
 .detail__role { margin: 6px 0 10px; color: var(--text-muted); font-size: 12px; }
 .detail__row { margin: 0; font-size: 13px; }
@@ -291,7 +332,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 420px;
+  max-height: 260px;
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -302,6 +343,49 @@ body {
 .feed__time { color: var(--text-muted); font: 500 11px/1 var(--font-mono); }
 .feed__agent { color: var(--cyan); font-weight: 600; }
 .feed__empty { color: var(--text-muted); font-size: 12px; }
+
+.today__sum {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.today__sum strong { color: var(--cyan); }
+
+.today {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.today__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  font-size: 12px;
+}
+
+.today__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today__val { color: var(--text-muted); font: 500 11px/1.4 var(--font-mono); }
+
+.today__bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--navy);
+  overflow: hidden;
+}
+
+.today__fill {
+  display: block;
+  height: 100%;
+  background: var(--cobalt);
+}
 
 .order {
   margin-top: 14px;
@@ -354,11 +438,45 @@ body {
   font-size: 12px;
 }
 
+.approvals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.approval {
+  padding: 10px;
+  border: 1px solid var(--amber);
+  border-radius: 10px;
+  background: rgba(245, 179, 1, .08);
+}
+
+.approval__title {
+  margin: 0 0 4px;
+  color: var(--amber);
+  font: 700 11px/1.2 var(--font-mono);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.approval__label {
+  margin: 0 0 6px;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--navy);
+  font: 400 12px/1.4 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approval__warn { margin: 0 0 8px; color: var(--text-muted); font-size: 11px; }
+
 .talk {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 320px;
+  max-height: 260px;
   margin: 12px 0 0;
   padding: 0;
   overflow-y: auto;
@@ -380,10 +498,64 @@ body {
 .talk__item--error { color: var(--amber); }
 .talk__item--done { color: var(--green); }
 
+.custom {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--navy-line);
+}
+
+.custom summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font: 700 11px/1 var(--font-mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.custom summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+.custom__row { margin-top: 10px; }
+
+.custom__label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.swatch[aria-pressed="true"] { border-color: #fff; }
+.swatch:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+.custom__select {
+  padding: 6px 8px;
+  border: 1px solid var(--navy-line);
+  border-radius: 8px;
+  background: var(--navy);
+  color: var(--text);
+  font: 400 12px/1.2 var(--font-body);
+}
+
+.custom__check { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; font-size: 12px; }
+
 @media (max-width: 860px) {
   body { height: auto; min-height: 100vh; overflow: auto; }
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
   .side { overflow-y: visible; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meter--hot { animation: none; }
 }
 </style>
 </head>
@@ -395,7 +567,9 @@ body {
   <span class="usage" id="usage"></span>
   <span class="account" id="account">conta: verificando</span>
   <span class="conn" id="conn"><span class="conn__dot"></span><span id="connText">conectando</span></span>
-  <button class="btn" id="demoBtn" type="button">Simular atividade</button>
+  <button class="btn btn--small" id="notifyBtn" type="button" aria-pressed="false">Avisos: desligados</button>
+  <button class="btn btn--small" id="soundBtn" type="button" aria-pressed="false">Som: desligado</button>
+  <button class="btn btn--small" id="demoBtn" type="button">Simular atividade</button>
 </header>
 
 <main class="layout">
@@ -414,6 +588,12 @@ body {
         <p class="feed__empty">Clique no nome de uma agente para ver os detalhes.</p>
       </div>
       <div id="orderBox"></div>
+      <div id="customBox"></div>
+    </section>
+    <section class="panel">
+      <h2 class="panel__title">Hoje</h2>
+      <p class="today__sum" id="todaySum">Sem atividade ainda.</p>
+      <ul class="today" id="today"></ul>
     </section>
     <section class="panel">
       <h2 class="panel__title">Ao vivo</h2>
@@ -428,6 +608,8 @@ body {
   var MAIN_ID = 'claude';
   var TOKEN = '__OFFICE_TOKEN__';
   var STALE_USAGE_MS = 30 * 60 * 1000;
+  var MIN_WORK_NOTIFY_MS = 10000;
+  var STYLE_LABELS = { long: 'Longo', bob: 'Chanel', bun: 'Coque', pony: 'Rabo de cavalo', curly: 'Cacheado' };
 
   var agents = {};
   var roomsCfg = [];
@@ -438,14 +620,27 @@ body {
   var orderable = [];
   var runningSet = {};
   var talks = {};
+  var approvals = {};
+  var historyDay = {};
   var usageByKey = {};
+  var usageLevels = {};
+  var usageReady = false;
   var activeKey = '';
   var talkEl = null;
+  var approvalsEl = null;
   var sendBtn = null;
   var stopBtn = null;
   var newBtn = null;
   var roomLabelEls = {};
+  var seatEls = {};
+  var seatCache = {};
+  var roomOfAgent = {};
+  var characters = {};
+  var notifyOn = false;
+  var soundOn = false;
+  var audioCtx = null;
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var hourParam = parseFloat(new URLSearchParams(window.location.search).get('hora'));
 
   var canvas = document.getElementById('canvas');
   var ctx = canvas.getContext('2d');
@@ -454,12 +649,25 @@ body {
   var feedEl = document.getElementById('feed');
   var detailEl = document.getElementById('detailInfo');
   var orderBox = document.getElementById('orderBox');
+  var customBox = document.getElementById('customBox');
   var accountEl = document.getElementById('account');
   var usageEl = document.getElementById('usage');
   var counterEl = document.getElementById('counter');
   var connEl = document.getElementById('conn');
   var connText = document.getElementById('connText');
   var demoBtn = document.getElementById('demoBtn');
+  var notifyBtn = document.getElementById('notifyBtn');
+  var soundBtn = document.getElementById('soundBtn');
+  var todaySum = document.getElementById('todaySum');
+  var todayEl = document.getElementById('today');
+
+  function store(key, value) {
+    try { window.localStorage.setItem(key, value); } catch (error) { /* sem armazenamento */ }
+  }
+
+  function readStore(key) {
+    try { return window.localStorage.getItem(key); } catch (error) { return null; }
+  }
 
   function label(agent) {
     return agent.id === MAIN_ID ? 'Claude' : agent.id;
@@ -478,12 +686,95 @@ body {
     return Math.floor(s / 60) + 'min ' + pad2(s % 60) + 's';
   }
 
+  function duration(ms) {
+    var minutes = Math.round(ms / 60000);
+    if (minutes < 1) return ms >= 1000 ? '<1min' : '0min';
+    if (minutes < 60) return minutes + 'min';
+    return Math.floor(minutes / 60) + 'h' + pad2(minutes % 60);
+  }
+
   function statusText(status) {
     if (status === 'working') return 'trabalhando';
     if (status === 'waiting') return 'esperando você';
     if (status === 'done') return 'concluiu';
     return 'parada';
   }
+
+  function modeText(agent) {
+    return agent.mode === 'read' ? 'leitura' : 'escrita';
+  }
+
+  function hasApproval(id) {
+    return !!(approvals[id] && approvals[id].length);
+  }
+
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Office-Token': TOKEN }, body: body ? JSON.stringify(body) : undefined });
+  }
+
+  function beep(kind) {
+    if (!soundOn) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      var tones = kind === 'done' ? [660, 880] : kind === 'alert' ? [880, 660, 880] : [740, 740];
+      tones.forEach(function (freq, i) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        var t0 = audioCtx.currentTime + i * 0.16;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.14);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.15);
+      });
+    } catch (error) { /* sem áudio */ }
+  }
+
+  function notify(title, body, kind) {
+    beep(kind);
+    if (!notifyOn || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (document.hasFocus()) return;
+    try { new Notification(title, { body: body || '', tag: 'office-' + title }); } catch (error) { /* bloqueado */ }
+  }
+
+  function syncToggles() {
+    notifyBtn.textContent = 'Avisos: ' + (notifyOn ? 'ligados' : 'desligados');
+    notifyBtn.setAttribute('aria-pressed', notifyOn ? 'true' : 'false');
+    notifyBtn.classList.toggle('btn--on', notifyOn);
+    soundBtn.textContent = 'Som: ' + (soundOn ? 'ligado' : 'desligado');
+    soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+    soundBtn.classList.toggle('btn--on', soundOn);
+  }
+
+  notifyBtn.addEventListener('click', function () {
+    if (notifyOn) {
+      notifyOn = false;
+      store('office.notify', '0');
+      syncToggles();
+      return;
+    }
+    if (!('Notification' in window)) {
+      notifyBtn.title = 'Este navegador não oferece notificações.';
+      return;
+    }
+    Notification.requestPermission().then(function (permission) {
+      notifyOn = permission === 'granted';
+      notifyBtn.title = notifyOn ? '' : 'Permissão negada no navegador. Libere nas configurações do site.';
+      store('office.notify', notifyOn ? '1' : '0');
+      syncToggles();
+      if (notifyOn) notify('Meu escritório', 'Avisos ligados.', 'done');
+    });
+  });
+
+  soundBtn.addEventListener('click', function () {
+    soundOn = !soundOn;
+    store('office.sound', soundOn ? '1' : '0');
+    syncToggles();
+    if (soundOn) beep('done');
+  });
 
   function buildRooms() {
     var placed = {};
@@ -526,6 +817,9 @@ body {
     roomsEl.textContent = '';
     seatsEl.textContent = '';
     roomLabelEls = {};
+    seatEls = {};
+    seatCache = {};
+    roomOfAgent = {};
     lay.rooms.forEach(function (room) {
       var tag = document.createElement('div');
       tag.className = 'room-label';
@@ -541,6 +835,7 @@ body {
       roomLabelEls[room.id] = count;
 
       room.seats.forEach(function (s) {
+        roomOfAgent[s.id] = room;
         var seat = document.createElement('div');
         seat.className = 'seat';
         seat.dataset.id = s.id;
@@ -559,19 +854,39 @@ body {
           refreshSeats();
           renderDetail();
           buildOrderBox();
+          buildCustomBox();
         });
         var dot = document.createElement('span');
         dot.className = 'plate__dot';
         var nameEl = document.createElement('span');
         nameEl.className = 'plate__name';
+        var modeEl = document.createElement('span');
+        modeEl.className = 'plate__mode';
         plate.appendChild(dot);
         plate.appendChild(nameEl);
+        plate.appendChild(modeEl);
         seat.appendChild(bubble);
         seat.appendChild(plate);
         seatsEl.appendChild(seat);
+        seatEls[s.id] = seat;
       });
     });
     refreshSeats();
+  }
+
+  function followActors() {
+    Object.keys(seatEls).forEach(function (id) {
+      var rect = OfficeScene.rectOf(id);
+      if (!rect) return;
+      var key = Math.round(rect.x * 10) + ':' + Math.round(rect.y * 10);
+      if (seatCache[id] === key) return;
+      seatCache[id] = key;
+      var el = seatEls[id];
+      el.style.left = pct(rect.x, lay.w);
+      el.style.top = pct(rect.y, lay.h);
+      el.style.width = pct(rect.w, lay.w);
+      el.style.height = pct(rect.h, lay.h);
+    });
   }
 
   function refreshSeats() {
@@ -579,10 +894,12 @@ body {
     Array.prototype.forEach.call(seatsEl.children, function (seat) {
       var agent = agents[seat.dataset.id];
       if (!agent) return;
-      seat.className = 'seat seat--' + agent.status + (selected === agent.id ? ' seat--selected' : '');
+      var needs = hasApproval(agent.id);
+      seat.className = 'seat seat--' + agent.status + (needs ? ' seat--approval' : '') + (selected === agent.id ? ' seat--selected' : '');
       seat.querySelector('.plate__name').textContent = label(agent);
-      seat.querySelector('.plate').title = agent.role || label(agent);
-      seat.querySelector('.bubble').textContent = agent.task || statusText(agent.status);
+      seat.querySelector('.plate__mode').textContent = agent.id === MAIN_ID ? '' : (agent.mode === 'read' ? '👁' : '✎');
+      seat.querySelector('.plate').title = (agent.role || label(agent)) + ' · modo ' + modeText(agent);
+      seat.querySelector('.bubble').textContent = needs ? 'precisa de aprovação' : (agent.task || statusText(agent.status));
       if (agent.status === 'working') perRoom[seat.dataset.room] = (perRoom[seat.dataset.room] || 0) + 1;
     });
     Object.keys(roomLabelEls).forEach(function (id) {
@@ -596,10 +913,21 @@ body {
     var agent = selected && agents[selected];
     if (!agent) return;
     var since = changedAt[agent.id] || agent.updated;
+    var room = roomOfAgent[agent.id];
     detailEl.textContent = '';
     var title = document.createElement('h2');
     title.className = 'panel__title';
     title.textContent = 'Agente';
+    var badge = document.createElement('div');
+    badge.className = 'badge';
+    var chipRoom = document.createElement('span');
+    chipRoom.className = 'badge__chip';
+    chipRoom.textContent = room ? room.name : 'Visitante';
+    var chipMode = document.createElement('span');
+    chipMode.className = 'badge__chip';
+    chipMode.textContent = agent.id === MAIN_ID ? 'sessão principal' : 'modo ' + modeText(agent);
+    badge.appendChild(chipRoom);
+    badge.appendChild(chipMode);
     var name = document.createElement('p');
     name.className = 'detail__name';
     name.textContent = label(agent);
@@ -614,6 +942,7 @@ body {
     task.className = 'detail__row';
     task.textContent = agent.task ? 'Agora: ' + agent.task : '';
     detailEl.appendChild(title);
+    detailEl.appendChild(badge);
     detailEl.appendChild(name);
     detailEl.appendChild(role);
     detailEl.appendChild(status);
@@ -647,16 +976,65 @@ body {
     });
   }
 
+  function renderHistory() {
+    var rows = Object.keys(agents).map(function (id) {
+      var stat = historyDay[id] || { workedMs: 0, done: 0, tools: 0 };
+      var live = agents[id].status === 'working' && agents[id].workStart ? Date.now() - agents[id].workStart : 0;
+      return { id: id, ms: stat.workedMs + live, done: stat.done, tools: stat.tools };
+    }).filter(function (row) { return row.ms > 0 || row.done > 0 || row.tools > 0; });
+    rows.sort(function (a, b) { return b.ms - a.ms; });
+    todayEl.textContent = '';
+    if (!rows.length) {
+      todaySum.textContent = 'Sem atividade ainda.';
+      return;
+    }
+    var total = rows.reduce(function (sum, row) { return sum + row.ms; }, 0);
+    var tasks = rows.reduce(function (sum, row) { return sum + row.done; }, 0);
+    todaySum.innerHTML = '<strong></strong> de trabalho · <strong></strong> tarefas concluídas';
+    todaySum.querySelectorAll('strong')[0].textContent = duration(total);
+    todaySum.querySelectorAll('strong')[1].textContent = String(tasks);
+    var max = Math.max(1, rows[0].ms);
+    rows.forEach(function (row) {
+      var li = document.createElement('li');
+      li.className = 'today__row';
+      var name = document.createElement('span');
+      name.className = 'today__name';
+      name.textContent = row.id === MAIN_ID ? 'Claude' : row.id;
+      var val = document.createElement('span');
+      val.className = 'today__val';
+      val.textContent = duration(row.ms) + ' · ' + row.done + ' ok · ' + row.tools + (row.tools === 1 ? ' ação' : ' ações');
+      var bar = document.createElement('span');
+      bar.className = 'today__bar';
+      var fill = document.createElement('span');
+      fill.className = 'today__fill';
+      fill.style.width = Math.round(row.ms / max * 100) + '%';
+      bar.appendChild(fill);
+      li.appendChild(name);
+      li.appendChild(val);
+      li.appendChild(bar);
+      todayEl.appendChild(li);
+    });
+  }
+
   function setAgent(agent) {
     var known = agents[agent.id];
+    var prevStatus = known ? known.status : 'idle';
+    var prevWorkStart = known ? known.workStart : 0;
     if (!known || known.status !== agent.status) changedAt[agent.id] = Date.now();
     agents[agent.id] = agent;
+    if (known && prevStatus !== agent.status) {
+      if (agent.status === 'waiting') notify(label(agent) + ' precisa de você', agent.task, 'waiting');
+      if (agent.status === 'done' && prevStatus === 'working' && prevWorkStart && Date.now() - prevWorkStart >= MIN_WORK_NOTIFY_MS) {
+        notify(label(agent) + ' terminou', '', 'done');
+      }
+    }
     if (!known) {
       relayout();
       return;
     }
     refreshSeats();
     if (selected === agent.id) renderDetail();
+    renderHistory();
   }
 
   function addTalk(item) {
@@ -674,21 +1052,81 @@ body {
     sendBtn.disabled = busy;
     newBtn.disabled = busy;
     stopBtn.disabled = !busy;
+    Array.prototype.forEach.call(orderBox.querySelectorAll('.approval .btn'), function (btn) { btn.disabled = busy; });
   }
 
-  function post(url, body) {
-    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Office-Token': TOKEN }, body: body ? JSON.stringify(body) : undefined });
+  function approvalAction(url, ids, scope) {
+    post(url, { agent: selected, ids: ids, scope: scope }).then(function (res) {
+      if (res.status === 202 || res.status === 204) return null;
+      return res.json().then(function (body) {
+        var error = orderBox.querySelector('.order__error');
+        if (error) error.textContent = body.error || 'erro ' + res.status;
+      });
+    }).catch(function () {});
+  }
+
+  function renderApprovals() {
+    if (!approvalsEl) return;
+    approvalsEl.textContent = '';
+    var list = approvals[selected] || [];
+    list.forEach(function (item) {
+      var box = document.createElement('div');
+      box.className = 'approval';
+      var title = document.createElement('p');
+      title.className = 'approval__title';
+      title.textContent = 'Precisa de aprovação · ' + item.tool;
+      var lbl = document.createElement('p');
+      lbl.className = 'approval__label';
+      lbl.textContent = item.label;
+      box.appendChild(title);
+      box.appendChild(lbl);
+      var warn = document.createElement('p');
+      warn.className = 'approval__warn';
+      if (!item.rule) warn.textContent = 'Este comando tem caracteres especiais e não dá para liberar com segurança. Rode pelo terminal, se quiser.';
+      else if (item.broad) warn.textContent = 'Libera ' + item.tool + ' em qualquer arquivo durante esta ordem.';
+      else warn.textContent = 'Libera só este pedido.';
+      box.appendChild(warn);
+      var actions = document.createElement('div');
+      actions.className = 'order__actions';
+      if (item.rule) {
+        var once = document.createElement('button');
+        once.className = 'btn btn--small btn--on';
+        once.type = 'button';
+        once.textContent = 'Aprovar';
+        once.addEventListener('click', function () { approvalAction('/approve', [item.id], 'once'); });
+        var always = document.createElement('button');
+        always.className = 'btn btn--small';
+        always.type = 'button';
+        always.textContent = 'Aprovar até reiniciar';
+        always.title = 'Vale para as próximas ordens desta agente, até o servidor reiniciar ou você começar uma nova conversa.';
+        always.addEventListener('click', function () { approvalAction('/approve', [item.id], 'session'); });
+        actions.appendChild(once);
+        actions.appendChild(always);
+      }
+      var no = document.createElement('button');
+      no.className = 'btn btn--small btn--danger';
+      no.type = 'button';
+      no.textContent = 'Recusar';
+      no.addEventListener('click', function () { approvalAction('/deny', [item.id]); });
+      actions.appendChild(no);
+      box.appendChild(actions);
+      approvalsEl.appendChild(box);
+    });
+    updateOrderControls();
   }
 
   function buildOrderBox() {
     orderBox.textContent = '';
     talkEl = null;
+    approvalsEl = null;
     sendBtn = null;
     if (!selected) return;
     if (orderable.indexOf(selected) < 0) {
       var note = document.createElement('p');
       note.className = 'order__note';
-      note.textContent = 'Esta agente ainda não recebe ordens por aqui. Por enquanto, só o piloto.';
+      note.textContent = selected === MAIN_ID
+        ? 'Esta é a sua sessão principal. As ordens dela você dá no Claude Code.'
+        : 'Esta agente não está liberada para receber ordens por aqui. Libere em config.local.json.';
       orderBox.appendChild(note);
       return;
     }
@@ -717,6 +1155,8 @@ body {
     newBtn.textContent = 'Nova conversa';
     var error = document.createElement('p');
     error.className = 'order__error';
+    approvalsEl = document.createElement('div');
+    approvalsEl.className = 'approvals';
     talkEl = document.createElement('ul');
     talkEl.className = 'talk';
     talkEl.setAttribute('aria-live', 'polite');
@@ -746,10 +1186,121 @@ body {
     box.appendChild(area);
     box.appendChild(actions);
     box.appendChild(error);
+    box.appendChild(approvalsEl);
     box.appendChild(talkEl);
     orderBox.appendChild(box);
     (talks[selected] || []).forEach(addTalk);
+    renderApprovals();
     updateOrderControls();
+  }
+
+  function swatchRow(title, colors, current, onPick) {
+    var row = document.createElement('div');
+    row.className = 'custom__row';
+    var lbl = document.createElement('span');
+    lbl.className = 'custom__label';
+    lbl.textContent = title;
+    var wrap = document.createElement('div');
+    wrap.className = 'swatches';
+    colors.forEach(function (color) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'swatch';
+      btn.style.background = color;
+      btn.setAttribute('aria-label', title + ' ' + color);
+      btn.setAttribute('aria-pressed', color.toLowerCase() === String(current).toLowerCase() ? 'true' : 'false');
+      btn.addEventListener('click', function () { onPick(color); });
+      wrap.appendChild(btn);
+    });
+    row.appendChild(lbl);
+    row.appendChild(wrap);
+    return row;
+  }
+
+  function saveLook(patch) {
+    if (!selected) return;
+    var current = OfficeScene.look(selected);
+    var next = {
+      skin: current.skin, hair: current.hair, style: current.style, top: current.top,
+      bottom: current.bottom, glasses: current.glasses, skirt: current.skirt
+    };
+    Object.keys(patch).forEach(function (key) { next[key] = patch[key]; });
+    characters[selected] = next;
+    OfficeScene.setCharacters(characters);
+    post('/character', { agent: selected, look: next });
+    buildCustomBox(true);
+  }
+
+  function buildCustomBox(keepOpen) {
+    var wasOpen = keepOpen || (customBox.firstChild && customBox.firstChild.open);
+    customBox.textContent = '';
+    if (!selected || !agents[selected]) return;
+    var pal = OfficeScene.PALETTE;
+    var current = OfficeScene.look(selected);
+    var det = document.createElement('details');
+    det.className = 'custom';
+    det.open = !!wasOpen;
+    var sum = document.createElement('summary');
+    sum.textContent = 'Personalizar';
+    det.appendChild(sum);
+    det.appendChild(swatchRow('Cabelo', pal.hairs, current.hair, function (c) { saveLook({ hair: c }); }));
+    det.appendChild(swatchRow('Pele', pal.skins, current.skin, function (c) { saveLook({ skin: c }); }));
+    det.appendChild(swatchRow('Blusa', pal.tops, current.top, function (c) { saveLook({ top: c }); }));
+    det.appendChild(swatchRow('Saia ou calça', pal.bottoms, current.bottom, function (c) { saveLook({ bottom: c }); }));
+
+    var styleRow = document.createElement('div');
+    styleRow.className = 'custom__row';
+    var styleLbl = document.createElement('label');
+    styleLbl.className = 'custom__label';
+    styleLbl.htmlFor = 'styleSel';
+    styleLbl.textContent = 'Penteado';
+    var sel = document.createElement('select');
+    sel.className = 'custom__select';
+    sel.id = 'styleSel';
+    pal.styles.forEach(function (id) {
+      var opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = STYLE_LABELS[id] || id;
+      opt.selected = id === current.style;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener('change', function () { saveLook({ style: sel.value }); });
+    styleRow.appendChild(styleLbl);
+    styleRow.appendChild(sel);
+    det.appendChild(styleRow);
+
+    var checks = document.createElement('div');
+    checks.className = 'custom__row';
+    [['glasses', 'Óculos'], ['skirt', 'Saia']].forEach(function (pair) {
+      var lbl = document.createElement('label');
+      lbl.className = 'custom__check';
+      var input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = !!current[pair[0]];
+      input.addEventListener('change', function () {
+        var patch = {};
+        patch[pair[0]] = input.checked;
+        saveLook(patch);
+      });
+      lbl.appendChild(input);
+      lbl.appendChild(document.createTextNode(pair[1]));
+      checks.appendChild(lbl);
+    });
+    det.appendChild(checks);
+
+    var reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'btn btn--small';
+    reset.textContent = 'Restaurar original';
+    reset.style.marginTop = '10px';
+    reset.addEventListener('click', function () {
+      delete characters[selected];
+      OfficeScene.setCharacters(characters);
+      post('/character', { agent: selected, look: {} });
+      buildCustomBox(true);
+    });
+    det.appendChild(reset);
+    customBox.appendChild(det);
   }
 
   function resetText(resetsAt) {
@@ -763,18 +1314,23 @@ body {
     return 'reinicia em ' + Math.floor(hours / 24) + 'd ' + (hours % 24) + 'h';
   }
 
-  function buildMeter(name, win, stale) {
+  function windowUsed(win) {
     var expired = win.resetsAt && Date.now() > win.resetsAt * 1000;
-    var used = expired ? 0 : win.used;
+    return expired ? 0 : win.used;
+  }
+
+  function buildMeter(name, win, stale) {
+    var used = windowUsed(win);
+    var level = used >= 90 ? 'hot' : used >= 70 ? 'warn' : '';
     var meter = document.createElement('span');
-    meter.className = 'meter' + (stale ? ' meter--stale' : '');
+    meter.className = 'meter' + (stale ? ' meter--stale' : '') + (level ? ' meter--' + level : '');
     meter.title = name + ': ' + Math.round(used) + '% usado. ' + resetText(win.resetsAt);
     var title = document.createElement('span');
     title.textContent = name;
     var bar = document.createElement('span');
     bar.className = 'meter__bar';
     var fill = document.createElement('span');
-    fill.className = 'meter__fill' + (used >= 90 ? ' meter__fill--hot' : used >= 70 ? ' meter__fill--warn' : '');
+    fill.className = 'meter__fill' + (level ? ' meter__fill--' + level : '');
     fill.style.width = used + '%';
     bar.appendChild(fill);
     var value = document.createElement('span');
@@ -786,7 +1342,33 @@ body {
     meter.appendChild(bar);
     meter.appendChild(value);
     meter.appendChild(reset);
+    if (used >= 90) {
+      var alert = document.createElement('span');
+      alert.className = 'meter__alert';
+      alert.textContent = 'quase no limite';
+      meter.appendChild(alert);
+    } else if (used >= 80) {
+      var warn = document.createElement('span');
+      warn.className = 'meter__alert';
+      warn.textContent = 'atenção';
+      meter.appendChild(warn);
+    }
     return meter;
+  }
+
+  function checkUsageAlerts() {
+    var entry = usageByKey[activeKey];
+    if (!entry) return;
+    [['5h', entry.fiveHour], ['semana', entry.sevenDay]].forEach(function (pair) {
+      if (!pair[1]) return;
+      var used = windowUsed(pair[1]);
+      var level = used >= 95 ? 2 : used >= 80 ? 1 : 0;
+      var key = activeKey + ':' + pair[0];
+      var previous = usageLevels[key];
+      usageLevels[key] = level;
+      if (!usageReady || previous === undefined || level <= previous) return;
+      notify('Limite de uso: ' + pair[0] + ' em ' + Math.round(used) + '%', resetText(pair[1].resetsAt), 'alert');
+    });
   }
 
   function renderUsage() {
@@ -806,6 +1388,7 @@ body {
     var stale = Date.now() - (entry.updatedAt || 0) > STALE_USAGE_MS;
     if (entry.fiveHour) usageEl.appendChild(buildMeter('5h', entry.fiveHour, stale));
     if (entry.sevenDay) usageEl.appendChild(buildMeter('semana', entry.sevenDay, stale));
+    checkUsageAlerts();
   }
 
   function loadAccount() {
@@ -844,14 +1427,23 @@ body {
         roomsCfg = data.rooms || [];
         feedItems = data.feed;
         usageByKey = data.usage || {};
-        renderUsage();
+        historyDay = data.history || {};
+        characters = data.characters || {};
+        OfficeScene.setCharacters(characters);
         orderable = (data.orders && data.orders.orderable) || [];
         talks = (data.orders && data.orders.transcripts) || {};
+        approvals = (data.orders && data.orders.approvals) || {};
         runningSet = {};
         ((data.orders && data.orders.running) || []).forEach(function (id) { runningSet[id] = true; });
+        usageReady = false;
+        renderUsage();
+        usageReady = true;
         relayout();
         renderFeed();
         renderDetail();
+        renderHistory();
+        buildOrderBox();
+        buildCustomBox();
         return;
       }
       if (data.type === 'order') {
@@ -864,9 +1456,24 @@ body {
         else delete runningSet[data.agent];
         if (selected === data.agent) updateOrderControls();
       }
+      if (data.type === 'approvals') {
+        var hadBefore = hasApproval(data.agent);
+        approvals[data.agent] = data.list;
+        refreshSeats();
+        if (selected === data.agent) renderApprovals();
+        if (data.list.length && !hadBefore) notify(data.agent + ' precisa de aprovação', data.list[0].label, 'waiting');
+      }
       if (data.type === 'usage') {
         usageByKey[data.key] = data.entry;
         renderUsage();
+      }
+      if (data.type === 'history') {
+        historyDay = data.day || {};
+        renderHistory();
+      }
+      if (data.type === 'characters') {
+        characters = data.characters || {};
+        OfficeScene.setCharacters(characters);
       }
       if (data.type === 'order-reset') {
         delete talks[data.agent];
@@ -882,7 +1489,12 @@ body {
   }
 
   function draw(time) {
-    OfficeScene.draw(ctx, lay, agents, time, { reduceMotion: reduceMotion, selected: selected });
+    OfficeScene.draw(ctx, lay, agents, time, {
+      reduceMotion: reduceMotion,
+      selected: selected,
+      hour: isNaN(hourParam) ? null : hourParam
+    });
+    followActors();
     requestAnimationFrame(draw);
   }
 
@@ -891,7 +1503,7 @@ body {
     { tool: 'Read', file: 'Menu.vue' },
     { tool: 'Grep' },
     { tool: 'Edit', file: 'Cartao.vue' },
-    { tool: 'Bash', cmd: 'npm' },
+    { tool: 'Bash', cmd: 'npm', note: 'Rodar testes do componente' },
     { tool: 'mcp__playwright__browser_click' },
     { tool: 'Write', file: 'notas.md' }
   ];
@@ -934,12 +1546,16 @@ body {
 
   setInterval(function () { if (selected) renderDetail(); }, 1000);
   setInterval(renderUsage, 30000);
+  setInterval(renderHistory, 30000);
   var resizeTimer = null;
   window.addEventListener('resize', function () {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(relayout, 120);
   });
 
+  notifyOn = readStore('office.notify') === '1' && 'Notification' in window && Notification.permission === 'granted';
+  soundOn = readStore('office.sound') === '1';
+  syncToggles();
   connect();
   loadAccount();
   setInterval(loadAccount, 60000);
