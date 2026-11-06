@@ -438,6 +438,19 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && url === '/sessions') {
+    if (!guarded(req, res)) return;
+    let list = [];
+    try {
+      list = orders.listSessions();
+    } catch (error) {
+      list = [];
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(list));
+    return;
+  }
+
   if (req.method === 'GET' && url === '/account') {
     if (!guarded(req, res)) return;
     orders.getAccount().then((account) => {
@@ -447,7 +460,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && ['/reset', '/order', '/stop', '/new-session', '/approve', '/deny', '/character'].includes(url)) {
+  if (req.method === 'POST' && ['/reset', '/order', '/stop', '/new-session', '/approve', '/deny', '/character', '/attach'].includes(url)) {
     if (!guarded(req, res)) return;
     readBody(req, res, async (body) => {
       let data = {};
@@ -478,6 +491,12 @@ const server = http.createServer((req, res) => {
       if (url === '/deny') {
         const ids = Array.isArray(data.ids) ? data.ids.filter((id) => typeof id === 'string') : [];
         res.writeHead(orders.deny(data.agent, ids) ? 204 : 409).end();
+        return;
+      }
+      if (url === '/attach') {
+        const result = orders.attach(data.agent, data.sessionId, data.fork === true);
+        res.writeHead(result.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: result.error || null }));
         return;
       }
       if (url === '/character') {

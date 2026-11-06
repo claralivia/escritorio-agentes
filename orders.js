@@ -1,8 +1,14 @@
 const { spawn, execFile } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
+const PROJECTS_DIR = path.join(os.homedir(), '.claude', 'projects');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LIST_LIMIT = 50;
+const HEAD_BYTES = 200 * 1024;
+const TAIL_BYTES = 100 * 1024;
 const SESSIONS_FILE = path.join(__dirname, 'sessions.json');
 const CONFIG_FILE = path.join(__dirname, 'config.local.json');
 const RUN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -88,6 +94,44 @@ const buildApproval = (denial) => {
 
 const unique = (list) => [...new Set(list.filter(Boolean))];
 
+const readChunk = (file, start, length) => {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buffer = Buffer.alloc(length);
+    const read = fs.readSync(fd, buffer, 0, length, start);
+    return buffer.toString('utf8', 0, read);
+  } finally {
+    fs.closeSync(fd);
+  }
+};
+
+const lastMatch = (text, key) => {
+  const pattern = new RegExp(`"${key}":"((?:[^"\\\\]|\\\\.)*)"`, 'g');
+  let found = '';
+  let match = pattern.exec(text);
+  while (match) {
+    try {
+      found = JSON.parse(`"${match[1]}"`);
+    } catch (error) {
+      found = match[1];
+    }
+    match = pattern.exec(text);
+  }
+  return found;
+};
+
+const titleOf = (file, size) => {
+  try {
+    const head = readChunk(file, 0, Math.min(size, HEAD_BYTES));
+    const tail = size > HEAD_BYTES ? readChunk(file, Math.max(0, size - TAIL_BYTES), TAIL_BYTES) : '';
+    const text = `${head}\n${tail}`;
+    const title = lastMatch(text, 'aiTitle') || lastMatch(text, 'lastPrompt');
+    return title.replace(/\s+/g, ' ').trim().slice(0, 90);
+  } catch (error) {
+    return '';
+  }
+};
+
 const createOrders = ({ broadcast }) => {
   const config = loadConfig();
   const claudePath = resolveClaude(config.claudePath);
@@ -158,7 +202,10 @@ const createOrders = ({ broadcast }) => {
     } catch (error) {
       return;
     }
-    if (data.session_id) state.sawSession = true;
+    if (data.session_id) {
+      state.sawSession = true;
+      if (!state.sessionId) state.sessionId = data.session_id;
+    }
     if (data.type === 'assistant' && data.message && Array.isArray(data.message.content)) {
       data.message.content.forEach((block) => {
         if (block.type === 'text' && block.text) {
@@ -203,6 +250,7 @@ const createOrders = ({ broadcast }) => {
       '--verbose',
       '--permission-prompts', 'none',
     ];
+    if (session.started && session.fork) args.push('--fork-session');
     if (allowed.length) args.push('--allowedTools', allowed.join(','));
     if (denied.length) args.push('--disallowedTools', denied.join(','));
 
@@ -217,7 +265,7 @@ const createOrders = ({ broadcast }) => {
     setRunning(agent, true);
     note(agent, 'order', shown);
 
-    const state = { sawSession: false, lastText: '', denials: [] };
+    const state = { sawSession: false, sessionId: '', lastText: '', denials: [] };
     let buffer = '';
     let stderr = '';
     const timer = setTimeout(() => child.kill(), RUN_TIMEOUT_MS);
@@ -238,6 +286,12 @@ const createOrders = ({ broadcast }) => {
       if (state.sawSession && !session.started) {
         session.started = true;
         saveSessions();
+      }
+      if (session.fork && state.sessionId && state.sessionId !== session.id) {
+        session.id = state.sessionId;
+        session.fork = false;
+        saveSessions();
+        broadcast({ type: 'session', agent, info: sessionInfo(agent) });
       }
       if (code !== 0 && code !== null) note(agent, 'error', stderr.trim() || `saiu com código ${code}`);
       running.delete(agent);
@@ -300,7 +354,69 @@ const createOrders = ({ broadcast }) => {
     saveSessions();
     setPending(agent, []);
     broadcast({ type: 'order-reset', agent });
+    broadcast({ type: 'session', agent, info: null });
     return true;
+  };
+
+  const projectDir = () => {
+    const wanted = config.workdir.replace(/[^A-Za-z0-9]/g, '-').toLowerCase();
+    let names = [];
+    try {
+      names = fs.readdirSync(PROJECTS_DIR);
+    } catch (error) {
+      return '';
+    }
+    const hit = names.find((name) => name.toLowerCase() === wanted);
+    return hit ? path.join(PROJECTS_DIR, hit) : '';
+  };
+
+  const listSessions = () => {
+    const dir = projectDir();
+    if (!dir) return [];
+    const usedBy = {};
+    Object.keys(sessions).forEach((agent) => {
+      if (sessions[agent] && sessions[agent].id) usedBy[sessions[agent].id] = agent;
+    });
+    return fs.readdirSync(dir)
+      .filter((name) => name.endsWith('.jsonl') && UUID.test(name.slice(0, -6)))
+      .map((name) => {
+        const stat = fs.statSync(path.join(dir, name));
+        return { id: name.slice(0, -6), mtime: stat.mtimeMs, size: stat.size, file: path.join(dir, name) };
+      })
+      .sort((a, b) => b.mtime - a.mtime)
+      .slice(0, LIST_LIMIT)
+      .map((item) => ({
+        id: item.id,
+        mtime: item.mtime,
+        size: item.size,
+        title: titleOf(item.file, item.size),
+        usedBy: usedBy[item.id] || '',
+      }));
+  };
+
+  function sessionInfo(agent) {
+    const session = sessions[agent];
+    if (!session) return null;
+    return { id: session.id, title: session.title || '', started: !!session.started, fork: !!session.fork };
+  }
+
+  const attach = (agent, sessionId, fork) => {
+    if (!config.orderable[agent]) return { status: 403, error: 'agente não liberado para receber ordens' };
+    if (running.has(agent)) return { status: 409, error: 'o agente está trabalhando, espere terminar ou pare' };
+    if (typeof sessionId !== 'string' || !UUID.test(sessionId)) return { status: 400, error: 'sessão inválida' };
+    const dir = projectDir();
+    if (!dir || !fs.existsSync(path.join(dir, `${sessionId}.jsonl`))) return { status: 404, error: 'sessão não encontrada' };
+    const file = path.join(dir, `${sessionId}.jsonl`);
+    const title = titleOf(file, fs.statSync(file).size);
+    sessions[agent] = { id: sessionId, started: true, fork: !!fork, title: fork && title ? `${title} (cópia)` : title };
+    saveSessions();
+    transcripts.delete(agent);
+    sessionAllow.delete(agent);
+    setPending(agent, []);
+    broadcast({ type: 'order-reset', agent });
+    broadcast({ type: 'session', agent, info: sessionInfo(agent) });
+    note(agent, 'done', `${fork ? 'Cópia da sessão' : 'Sessão'}: ${title || sessionId}`);
+    return { status: 200 };
   };
 
   const snapshot = () => ({
@@ -308,9 +424,10 @@ const createOrders = ({ broadcast }) => {
     running: [...running.keys()],
     transcripts: Object.fromEntries(transcripts),
     approvals: Object.fromEntries(pending),
+    sessions: Object.fromEntries(Object.keys(sessions).map((agent) => [agent, sessionInfo(agent)])),
   });
 
-  return { start, approve, deny, stop, newSession, snapshot, getAccount };
+  return { start, approve, deny, stop, newSession, attach, listSessions, snapshot, getAccount };
 };
 
 module.exports = { createOrders };

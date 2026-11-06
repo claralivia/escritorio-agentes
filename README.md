@@ -85,6 +85,13 @@ Clique no nome de um agente liberado, escreva a tarefa e envie. O servidor roda 
    - `orderable`: os agentes liberados, cada um com `allowedTools` (o que roda sem pedir) e `disallowedTools`. O que não estiver liberado é negado e aparece como "bloqueado por permissão".
 2. Reinicie o servidor.
 
+Escolher a sessão de cada agente:
+
+- Em "Sessão", o botão "Trocar sessão" abre a lista das sessões da pasta de trabalho (as 50 mais recentes), com título, idade, tamanho e busca pelo título. O título é o que o Claude Code gerou para a sessão.
+- **Continuar** segue na mesma conversa: o que a agente fizer é acrescentado a ela. **Copiar** cria uma cópia com o mesmo contexto e deixa a original como está. A etiqueta "ativa agora, prefira copiar" aparece nas sessões mexidas nos últimos 10 minutos, como a que você está usando no VS Code. Continuar nelas pode misturar as duas conversas.
+- A agente passa a trabalhar com o contexto da sessão escolhida (conversa, `CLAUDE.md` e memória carregados nela). Uma sessão grande custa mais limite a cada ordem, porque o contexto inteiro é reenviado.
+- A escolha fica em `sessions.json`. "Nova conversa" volta a começar do zero. Só dá para trocar com a agente parada.
+
 Aprovação de permissões:
 
 - Quando uma agente tenta algo que não está em `allowedTools`, a ordem termina e aparece um cartão "Precisa de aprovação" com o pedido exato (o comando ou o arquivo). A etiqueta da agente também avisa.

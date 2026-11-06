@@ -438,6 +438,78 @@ body {
   font-size: 12px;
 }
 
+.session {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.session__name {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session__name span { color: var(--text-muted); }
+
+.picker {
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--navy-line);
+  border-radius: 10px;
+  background: var(--navy);
+}
+
+.picker__search {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--navy-line);
+  border-radius: 8px;
+  background: var(--navy-soft);
+  color: var(--text);
+  font: 400 12px/1.3 var(--font-body);
+}
+
+.picker__search:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+
+.picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.picker__item {
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--navy-soft);
+}
+
+.picker__title {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.picker__meta {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font: 500 10px/1.4 var(--font-mono);
+}
+
+.picker__tag { color: var(--amber); }
+
 .approvals {
   display: flex;
   flex-direction: column;
@@ -621,6 +693,9 @@ body {
   var runningSet = {};
   var talks = {};
   var approvals = {};
+  var sessionsInfo = {};
+  var sessionNameEl = null;
+  var pickerOpen = false;
   var historyDay = {};
   var usageByKey = {};
   var usageLevels = {};
@@ -1115,10 +1190,124 @@ body {
     updateOrderControls();
   }
 
+  function sessionLabel(agent) {
+    var info = sessionsInfo[agent];
+    if (!info) return 'conversa nova';
+    var short = info.id.slice(0, 8);
+    var title = info.title || 'sessão ' + short;
+    return title + (info.fork ? ' (cópia ao enviar)' : '');
+  }
+
+  function ageText(ms) {
+    var minutes = Math.round((Date.now() - ms) / 60000);
+    if (minutes < 2) return 'agora';
+    if (minutes < 60) return 'há ' + minutes + ' min';
+    var hours = Math.round(minutes / 60);
+    if (hours < 24) return 'há ' + hours + ' h';
+    return 'há ' + Math.round(hours / 24) + ' d';
+  }
+
+  function sizeText(bytes) {
+    return bytes >= 1048576 ? (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  }
+
+  function attachSession(id, fork, errorEl) {
+    post('/attach', { agent: selected, sessionId: id, fork: fork }).then(function (res) {
+      if (res.status === 200) {
+        pickerOpen = false;
+        buildOrderBox();
+        return null;
+      }
+      return res.json().then(function (body) { errorEl.textContent = body.error || 'erro ' + res.status; });
+    }).catch(function () { errorEl.textContent = 'não foi possível trocar a sessão'; });
+  }
+
+  function buildPicker(host, errorEl) {
+    host.textContent = '';
+    var search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'picker__search';
+    search.placeholder = 'Buscar sessão pelo título';
+    search.setAttribute('aria-label', 'Buscar sessão pelo título');
+    var list = document.createElement('ul');
+    list.className = 'picker__list';
+    host.appendChild(search);
+    host.appendChild(list);
+    var loading = document.createElement('li');
+    loading.className = 'feed__empty';
+    loading.textContent = 'Carregando sessões...';
+    list.appendChild(loading);
+    var items = [];
+
+    function paint() {
+      var term = search.value.trim().toLowerCase();
+      list.textContent = '';
+      var shown = items.filter(function (item) { return !term || (item.title || '').toLowerCase().indexOf(term) >= 0; });
+      if (!shown.length) {
+        var none = document.createElement('li');
+        none.className = 'feed__empty';
+        none.textContent = items.length ? 'Nenhuma sessão com esse título.' : 'Nenhuma sessão encontrada nesta pasta.';
+        list.appendChild(none);
+        return;
+      }
+      shown.forEach(function (item) {
+        var li = document.createElement('li');
+        li.className = 'picker__item';
+        var title = document.createElement('p');
+        title.className = 'picker__title';
+        title.textContent = item.title || 'sessão ' + item.id.slice(0, 8);
+        var meta = document.createElement('p');
+        meta.className = 'picker__meta';
+        var recent = Date.now() - item.mtime < 10 * 60000;
+        meta.textContent = ageText(item.mtime) + ' · ' + sizeText(item.size);
+        if (item.usedBy) {
+          var used = document.createElement('span');
+          used.className = 'picker__tag';
+          used.textContent = ' · em uso por ' + item.usedBy;
+          meta.appendChild(used);
+        }
+        if (recent) {
+          var live = document.createElement('span');
+          live.className = 'picker__tag';
+          live.textContent = ' · ativa agora, prefira copiar';
+          meta.appendChild(live);
+        }
+        var actions = document.createElement('div');
+        actions.className = 'order__actions';
+        actions.style.marginTop = '0';
+        var cont = document.createElement('button');
+        cont.type = 'button';
+        cont.className = 'btn btn--small' + (recent ? '' : ' btn--on');
+        cont.textContent = 'Continuar';
+        cont.title = 'Segue na mesma conversa e acrescenta o que a agente fizer.';
+        cont.addEventListener('click', function () { attachSession(item.id, false, errorEl); });
+        var copy = document.createElement('button');
+        copy.type = 'button';
+        copy.className = 'btn btn--small' + (recent ? ' btn--on' : '');
+        copy.textContent = 'Copiar';
+        copy.title = 'Cria uma cópia com o mesmo contexto. A sessão original não muda.';
+        copy.addEventListener('click', function () { attachSession(item.id, true, errorEl); });
+        actions.appendChild(cont);
+        actions.appendChild(copy);
+        li.appendChild(title);
+        li.appendChild(meta);
+        li.appendChild(actions);
+        list.appendChild(li);
+      });
+    }
+
+    search.addEventListener('input', paint);
+    fetch('/sessions', { headers: { 'X-Office-Token': TOKEN } })
+      .then(function (res) { return res.json(); })
+      .then(function (data) { items = data; paint(); })
+      .catch(function () { list.textContent = ''; errorEl.textContent = 'não foi possível listar as sessões'; });
+  }
+
   function buildOrderBox() {
     orderBox.textContent = '';
     talkEl = null;
     approvalsEl = null;
+    sessionNameEl = null;
     sendBtn = null;
     if (!selected) return;
     if (orderable.indexOf(selected) < 0) {
@@ -1132,6 +1321,36 @@ body {
     }
     var box = document.createElement('div');
     box.className = 'order';
+    var sessionRow = document.createElement('div');
+    sessionRow.className = 'session';
+    sessionNameEl = document.createElement('span');
+    sessionNameEl.className = 'session__name';
+    sessionNameEl.innerHTML = '<span>Sessão:</span> ';
+    sessionNameEl.appendChild(document.createTextNode(sessionLabel(selected)));
+    sessionNameEl.title = sessionsInfo[selected] ? sessionsInfo[selected].id : '';
+    var pickBtn = document.createElement('button');
+    pickBtn.type = 'button';
+    pickBtn.className = 'btn btn--small';
+    pickBtn.textContent = 'Trocar sessão';
+    pickBtn.setAttribute('aria-expanded', pickerOpen ? 'true' : 'false');
+    sessionRow.appendChild(sessionNameEl);
+    sessionRow.appendChild(pickBtn);
+    var pickerHost = document.createElement('div');
+    pickerHost.className = 'picker';
+    pickerHost.hidden = !pickerOpen;
+    var pickError = document.createElement('p');
+    pickError.className = 'order__error';
+    pickBtn.addEventListener('click', function () {
+      pickerOpen = !pickerOpen;
+      pickBtn.setAttribute('aria-expanded', pickerOpen ? 'true' : 'false');
+      pickerHost.hidden = !pickerOpen;
+      pickError.textContent = '';
+      if (pickerOpen) buildPicker(pickerHost, pickError);
+    });
+    if (pickerOpen) buildPicker(pickerHost, pickError);
+    box.appendChild(sessionRow);
+    box.appendChild(pickerHost);
+    box.appendChild(pickError);
     var lbl = document.createElement('label');
     lbl.className = 'order__label';
     lbl.htmlFor = 'orderText';
@@ -1433,6 +1652,7 @@ body {
         orderable = (data.orders && data.orders.orderable) || [];
         talks = (data.orders && data.orders.transcripts) || {};
         approvals = (data.orders && data.orders.approvals) || {};
+        sessionsInfo = (data.orders && data.orders.sessions) || {};
         runningSet = {};
         ((data.orders && data.orders.running) || []).forEach(function (id) { runningSet[id] = true; });
         usageReady = false;
@@ -1455,6 +1675,15 @@ body {
         if (data.running) runningSet[data.agent] = true;
         else delete runningSet[data.agent];
         if (selected === data.agent) updateOrderControls();
+      }
+      if (data.type === 'session') {
+        if (data.info) sessionsInfo[data.agent] = data.info;
+        else delete sessionsInfo[data.agent];
+        if (selected === data.agent && sessionNameEl) {
+          sessionNameEl.innerHTML = '<span>Sessão:</span> ';
+          sessionNameEl.appendChild(document.createTextNode(sessionLabel(data.agent)));
+          sessionNameEl.title = data.info ? data.info.id : '';
+        }
       }
       if (data.type === 'approvals') {
         var hadBefore = hasApproval(data.agent);
