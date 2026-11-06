@@ -22,8 +22,11 @@
 * { box-sizing: border-box; }
 
 body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
   margin: 0;
-  min-height: 100vh;
+  overflow: hidden;
   background: var(--navy);
   color: var(--text);
   font: 400 14px/1.45 var(--font-body);
@@ -134,14 +137,26 @@ body {
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
-  padding: 16px;
+  padding: 12px 16px;
+}
+
+.stage-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .stage {
   position: relative;
-  align-self: start;
+  flex: none;
   border: 1px solid var(--navy-line);
   border-radius: 14px;
   overflow: hidden;
@@ -151,7 +166,7 @@ body {
 .stage__canvas {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   image-rendering: pixelated;
 }
 
@@ -246,8 +261,10 @@ body {
 .side {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .panel {
@@ -364,7 +381,9 @@ body {
 .talk__item--done { color: var(--green); }
 
 @media (max-width: 860px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
+  body { height: auto; min-height: 100vh; overflow: auto; }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .side { overflow-y: visible; }
 }
 </style>
 </head>
@@ -380,10 +399,12 @@ body {
 </header>
 
 <main class="layout">
-  <section class="stage" id="stage" aria-label="Escritório com os agentes">
-    <canvas class="stage__canvas" id="canvas"></canvas>
-    <div id="rooms"></div>
-    <div id="seats"></div>
+  <section class="stage-wrap" id="stageWrap" aria-label="Escritório com os agentes">
+    <div class="stage" id="stage">
+      <canvas class="stage__canvas" id="canvas"></canvas>
+      <div id="rooms"></div>
+      <div id="seats"></div>
+    </div>
   </section>
 
   <aside class="side">
@@ -478,10 +499,24 @@ body {
   }
 
   function relayout() {
-    var perRow = window.innerWidth < 640 ? 2 : 3;
-    lay = OfficeScene.layout(buildRooms(), perRow);
+    var rooms = buildRooms();
+    var wrap = document.getElementById('stageWrap');
+    var stage = document.getElementById('stage');
+    var fitHeight = window.innerWidth > 860;
+    var availW = Math.max(200, wrap.clientWidth - 2);
+    var availH = fitHeight ? Math.max(200, wrap.clientHeight - 2) : 100000;
+    var best = null;
+    for (var perRow = 1; perRow <= Math.max(1, rooms.length); perRow += 1) {
+      var candidate = OfficeScene.layout(rooms, perRow);
+      var scale = Math.min(availW / candidate.w, availH / candidate.h);
+      if (!best || scale > best.scale + 0.001) best = { lay: candidate, scale: scale };
+    }
+    lay = best ? best.lay : OfficeScene.layout(rooms, 1);
+    var finalScale = best ? best.scale : 1;
     canvas.width = lay.w;
     canvas.height = lay.h;
+    stage.style.width = Math.floor(lay.w * finalScale) + 'px';
+    stage.style.height = Math.floor(lay.h * finalScale) + 'px';
     buildOverlays();
   }
 
@@ -899,11 +934,10 @@ body {
 
   setInterval(function () { if (selected) renderDetail(); }, 1000);
   setInterval(renderUsage, 30000);
+  var resizeTimer = null;
   window.addEventListener('resize', function () {
-    var perRow = window.innerWidth < 640 ? 2 : 3;
-    var current = lay.rooms.length ? Math.round((lay.w - 6) / (OfficeScene.ROOM_W + 6)) : perRow;
-    if (Math.min(perRow, lay.rooms.length) === current) return;
-    relayout();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(relayout, 120);
   });
 
   connect();
