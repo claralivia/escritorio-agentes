@@ -72,6 +72,16 @@ A cena se ajusta ao tamanho da janela: ela escolhe quantas salas por linha dão 
 - **Personalizar:** clique numa agente e abra "Personalizar" para trocar cabelo, pele, blusa, saia ou calça, penteado, óculos e saia. Fica salvo em `characters.json`. "Restaurar original" desfaz.
 - **Hoje:** o painel mostra o tempo de trabalho, as tarefas concluídas e a quantidade de ações de cada agente no dia. Os dados ficam em `history.json` (30 dias).
 
+## Música
+
+O botão "♪ Música" abre um mini-player no canto da tela, com atalhos para três transmissões de lo-fi e synthwave no YouTube e uma playlist de lo-fi no Spotify. Também dá para colar um link do YouTube (vídeo, transmissão ao vivo ou playlist) ou do Spotify (playlist, álbum, música, artista ou podcast). Fechar o painel não para a música, e "Parar música" encerra.
+
+- Usa os players oficiais embutidos, sem chave de API. O YouTube é carregado por `youtube-nocookie.com`. A música só é carregada depois que você escolhe uma, e a última escolha fica salva só para o botão "Retomar a última".
+- O navegador não deixa tocar sozinho ao abrir a página: é preciso clicar uma vez.
+- No Spotify, sem login neste navegador, o player toca só prévias de 30 segundos. Com login, o comportamento depende da sua conta.
+- Transmissões ao vivo podem sair do ar. A "lofi hip hop radio" da Lofi Girl estava indisponível quando os atalhos foram escolhidos, por isso não está na lista. Se um atalho parar de funcionar, cole outro link.
+- Só links dos endereços oficiais do YouTube e do Spotify são aceitos.
+
 ## Avisos
 
 Os botões "Avisos" e "Som" no topo ligam notificações do navegador e um bipe quando uma agente precisa de você, pede aprovação ou termina um trabalho de mais de 10 segundos, e quando um limite de uso passa de 80% ou de 95%. A notificação do sistema só aparece se a aba não estiver em foco, e o navegador pede permissão na primeira vez. A escolha fica salva no navegador.

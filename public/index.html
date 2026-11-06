@@ -620,6 +620,82 @@ body {
 
 .custom__check { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; font-size: 12px; }
 
+.music {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 20;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  border: 1px solid var(--navy-line);
+  border-radius: 12px;
+  background: var(--navy-soft);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .45);
+  transition: transform .2s ease, opacity .2s ease;
+}
+
+.music--closed {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(24px);
+}
+
+.music__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.music__title {
+  color: var(--text-muted);
+  font: 700 11px/1 var(--font-mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.music__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.music__form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.music__input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--navy-line);
+  border-radius: 8px;
+  background: var(--navy);
+  color: var(--text);
+  font: 400 12px/1.3 var(--font-body);
+}
+
+.music__input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+
+.music__frame { margin-top: 8px; }
+
+.music__frame iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+}
+
+.music__note {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
 @media (max-width: 860px) {
   body { height: auto; min-height: 100vh; overflow: auto; }
   .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
@@ -639,6 +715,7 @@ body {
   <span class="usage" id="usage"></span>
   <span class="account" id="account">conta: verificando</span>
   <span class="conn" id="conn"><span class="conn__dot"></span><span id="connText">conectando</span></span>
+  <button class="btn btn--small" id="musicBtn" type="button" aria-expanded="false" aria-controls="music">♪ Música</button>
   <button class="btn btn--small" id="notifyBtn" type="button" aria-pressed="false">Avisos: desligados</button>
   <button class="btn btn--small" id="soundBtn" type="button" aria-pressed="false">Som: desligado</button>
   <button class="btn btn--small" id="demoBtn" type="button">Simular atividade</button>
@@ -673,6 +750,24 @@ body {
     </section>
   </aside>
 </main>
+
+<section class="music music--closed" id="music" aria-label="Música" inert>
+  <div class="music__head">
+    <span class="music__title">♪ Música</span>
+    <button class="btn btn--small" id="musicClose" type="button">Fechar</button>
+  </div>
+  <div class="music__presets" id="musicPresets"></div>
+  <form class="music__form" id="musicForm">
+    <input class="music__input" id="musicUrl" type="url" placeholder="Colar link do YouTube ou Spotify" aria-label="Link do YouTube ou Spotify">
+    <button class="btn btn--small btn--on" type="submit">Tocar</button>
+  </form>
+  <p class="order__error" id="musicError"></p>
+  <div class="music__frame" id="musicFrame"></div>
+  <div class="order__actions" id="musicActions" hidden>
+    <button class="btn btn--small" id="musicStop" type="button">Parar música</button>
+  </div>
+  <p class="music__note">Fechar o painel não para a música. No Spotify, sem login neste navegador, toca só prévia de 30 segundos.</p>
+</section>
 
 <script src="/scene.js"></script>
 <script>
@@ -1771,6 +1866,93 @@ body {
     demoBtn.textContent = 'Parar simulação';
     demoTick();
     demoTimer = setInterval(demoTick, 1100);
+  });
+
+  var MUSIC_PRESETS = [
+    { id: 'chillhop', label: 'Chillhop (YouTube)', url: 'https://www.youtube.com/watch?v=5yx6BWlEVcY' },
+    { id: 'lofiradio', label: 'Lo-fi rádio (YouTube)', url: 'https://www.youtube.com/watch?v=7NOSDKb0HlU' },
+    { id: 'synthwave', label: 'Synthwave (YouTube)', url: 'https://www.youtube.com/watch?v=4xDzrJKXOOY' },
+    { id: 'spotify', label: 'Lofi Beats (Spotify)', url: 'https://open.spotify.com/playlist/0vvXsWCC9xrXsKd4FyS8kM' }
+  ];
+  var musicEl = document.getElementById('music');
+  var musicBtn = document.getElementById('musicBtn');
+  var musicFrame = document.getElementById('musicFrame');
+  var musicError = document.getElementById('musicError');
+  var musicUrl = document.getElementById('musicUrl');
+  var musicActions = document.getElementById('musicActions');
+
+  function embedFor(raw) {
+    var text = String(raw || '').trim();
+    var m = text.match(/^https?:\/\/(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\?(?:[^#]*&)?v=|live\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})/) ||
+      text.match(/^https?:\/\/youtu\.be\/([A-Za-z0-9_-]{11})/);
+    if (m) return { kind: 'video', url: 'https://www.youtube-nocookie.com/embed/' + m[1] + '?autoplay=1&rel=0' };
+    m = text.match(/^https?:\/\/(?:www\.|music\.)?youtube\.com\/playlist\?(?:[^#]*&)?list=([A-Za-z0-9_-]+)/);
+    if (m) return { kind: 'video', url: 'https://www.youtube-nocookie.com/embed/videoseries?list=' + m[1] + '&autoplay=1' };
+    m = text.match(/^https?:\/\/open\.spotify\.com\/(?:intl-[a-z]+\/)?(playlist|album|track|artist|show|episode)\/([A-Za-z0-9]{22})/);
+    if (m) return { kind: 'spotify', url: 'https://open.spotify.com/embed/' + m[1] + '/' + m[2] };
+    return null;
+  }
+
+  function setMusicOpen(open) {
+    musicEl.classList.toggle('music--closed', !open);
+    if (open) musicEl.removeAttribute('inert');
+    else musicEl.setAttribute('inert', '');
+    musicBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    musicBtn.classList.toggle('btn--on', !!musicFrame.firstChild);
+  }
+
+  function playMusic(raw) {
+    musicError.textContent = '';
+    var embed = embedFor(raw);
+    if (!embed) {
+      musicError.textContent = 'Link não reconhecido. Use um link do YouTube (vídeo, ao vivo ou playlist) ou do Spotify.';
+      return;
+    }
+    musicFrame.textContent = '';
+    var frame = document.createElement('iframe');
+    frame.src = embed.url;
+    frame.height = embed.kind === 'spotify' ? '152' : '180';
+    frame.title = 'Player de música';
+    frame.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+    frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    musicFrame.appendChild(frame);
+    musicActions.hidden = false;
+    musicBtn.classList.add('btn--on');
+    store('office.music', raw);
+  }
+
+  function stopMusic() {
+    musicFrame.textContent = '';
+    musicActions.hidden = true;
+    musicBtn.classList.remove('btn--on');
+  }
+
+  MUSIC_PRESETS.forEach(function (preset) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn--small';
+    btn.textContent = preset.label;
+    btn.addEventListener('click', function () { playMusic(preset.url); });
+    document.getElementById('musicPresets').appendChild(btn);
+  });
+  var lastMusic = readStore('office.music');
+  if (lastMusic && embedFor(lastMusic)) {
+    var resume = document.createElement('button');
+    resume.type = 'button';
+    resume.className = 'btn btn--small btn--on';
+    resume.textContent = 'Retomar a última';
+    resume.addEventListener('click', function () { playMusic(lastMusic); });
+    document.getElementById('musicPresets').appendChild(resume);
+  }
+  musicBtn.addEventListener('click', function () { setMusicOpen(musicEl.classList.contains('music--closed')); });
+  document.getElementById('musicClose').addEventListener('click', function () { setMusicOpen(false); musicBtn.focus(); });
+  document.getElementById('musicStop').addEventListener('click', stopMusic);
+  document.getElementById('musicForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    playMusic(musicUrl.value);
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !musicEl.classList.contains('music--closed')) setMusicOpen(false);
   });
 
   setInterval(function () { if (selected) renderDetail(); }, 1000);
