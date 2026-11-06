@@ -620,6 +620,124 @@ body {
 
 .custom__check { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; font-size: 12px; }
 
+.agenda__sub {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.agenda__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--navy);
+  color: var(--text);
+  font: 600 11px/1.3 var(--font-body);
+}
+
+.chip--duty {
+  background: rgba(245, 179, 1, .16);
+  color: var(--amber);
+  border: 1px solid var(--amber);
+}
+
+.agenda__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 230px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ev {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-left: 3px solid var(--cobalt);
+  border-radius: 8px;
+  background: var(--navy);
+}
+
+.ev--past { opacity: .5; border-left-color: var(--navy-line); }
+.ev--now { border-left-color: var(--green); background: rgba(18, 185, 129, .12); }
+.ev--next { border-left-color: var(--cyan); }
+
+.ev__time {
+  color: var(--text-muted);
+  font: 600 12px/1.3 var(--font-mono);
+}
+
+.ev--now .ev__time { color: var(--green); }
+
+.ev__title {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ev__meta {
+  grid-column: 2 / 3;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.ev__link {
+  grid-row: 1 / 3;
+  grid-column: 3;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--cobalt);
+  color: #fff;
+  font: 600 11px/1.2 var(--font-body);
+  text-decoration: none;
+}
+
+.ev__link:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+.agenda__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.agenda__opts { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 12px; }
+.agenda__opt { display: inline-flex; align-items: center; gap: 6px; }
+
+.agenda__help {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.agenda__help ol { margin: 6px 0 0; padding-left: 18px; }
+
+.agenda__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 340px;
+  color: var(--text);
+  font: 600 12px/1.2 var(--font-body);
+}
+
+.agenda__chip .chip,
+.agenda__chip span { white-space: nowrap; }
+
 .music {
   position: fixed;
   left: 16px;
@@ -712,6 +830,7 @@ body {
   <h1 class="top__title">Meu escritório</h1>
   <span class="counter" id="counter">0 trabalhando</span>
   <span class="top__spacer"></span>
+  <span class="agenda__chip" id="agendaChip"></span>
   <span class="usage" id="usage"></span>
   <span class="account" id="account">conta: verificando</span>
   <span class="conn" id="conn"><span class="conn__dot"></span><span id="connText">conectando</span></span>
@@ -731,6 +850,7 @@ body {
   </section>
 
   <aside class="side">
+    <section class="panel" id="agendaPanel" aria-label="Agenda de hoje"></section>
     <section class="panel" id="detail">
       <div id="detailInfo">
         <h2 class="panel__title">Agente</h2>
@@ -1771,6 +1891,10 @@ body {
         else delete runningSet[data.agent];
         if (selected === data.agent) updateOrderControls();
       }
+      if (data.type === 'agenda') {
+        agenda = data.agenda;
+        renderAgenda();
+      }
       if (data.type === 'session') {
         if (data.info) sessionsInfo[data.agent] = data.info;
         else delete sessionsInfo[data.agent];
@@ -1868,6 +1992,250 @@ body {
     demoTimer = setInterval(demoTick, 1100);
   });
 
+  var agenda = null;
+  var meetingNotified = {};
+  var agendaPanel = document.getElementById('agendaPanel');
+  var agendaChip = document.getElementById('agendaChip');
+
+  function minutesText(ms) {
+    var minutes = Math.max(1, Math.round(ms / 60000));
+    if (minutes < 60) return minutes + ' min';
+    var hours = Math.floor(minutes / 60);
+    return hours + 'h' + pad2(minutes % 60);
+  }
+
+  function evClock(ms) {
+    var d = new Date(ms);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function timedEvents() {
+    return (agenda && agenda.events ? agenda.events : []).filter(function (e) { return !e.allDay; });
+  }
+
+  function renderAgendaChip() {
+    agendaChip.textContent = '';
+    if (!agenda || !agenda.connected) {
+      var connect = document.createElement('button');
+      connect.type = 'button';
+      connect.className = 'btn btn--small';
+      connect.textContent = '📅 Conectar agenda';
+      connect.addEventListener('click', function () { agendaPanel.scrollIntoView({ block: 'start' }); });
+      agendaChip.appendChild(connect);
+      return;
+    }
+    (agenda.markers || []).forEach(function (marker) {
+      var duty = document.createElement('span');
+      duty.className = 'chip chip--duty';
+      duty.textContent = marker.label;
+      agendaChip.appendChild(duty);
+    });
+    var now = Date.now();
+    var meetings = timedEvents();
+    var current = meetings.filter(function (e) { return e.start <= now && now < e.end; })[0];
+    var upcoming = meetings.filter(function (e) { return e.start > now; })[0];
+    var text;
+    if (current) text = '📅 Em reunião até ' + evClock(current.end);
+    else if (upcoming) text = '📅 Próxima às ' + evClock(upcoming.start) + ' (em ' + minutesText(upcoming.start - now) + ')';
+    else if (meetings.length) text = '📅 Reuniões de hoje encerradas';
+    else text = '📅 Sem reuniões hoje';
+    var label = document.createElement('span');
+    label.textContent = text;
+    agendaChip.appendChild(label);
+  }
+
+  function agendaPost(body) {
+    return post('/agenda/config', body).then(function (res) {
+      return res.json().then(function (data) { return { ok: res.status === 200, error: data.error }; });
+    });
+  }
+
+  function renderAgendaPanel() {
+    agendaPanel.textContent = '';
+    var title = document.createElement('h2');
+    title.className = 'panel__title';
+    title.textContent = 'Agenda de hoje';
+    agendaPanel.appendChild(title);
+
+    if (!agenda || !agenda.connected) {
+      var help = document.createElement('div');
+      help.className = 'agenda__help';
+      help.innerHTML = 'Conecte a sua agenda do Google com o endereço secreto em formato iCal:<ol><li>No Google Agenda, abra as configurações da sua agenda.</li><li>Em "Integrar agenda", copie o "Endereço secreto no formato iCal".</li><li>Cole abaixo.</li></ol>';
+      agendaPanel.appendChild(help);
+      var form = document.createElement('form');
+      form.className = 'music__form';
+      var input = document.createElement('input');
+      input.type = 'password';
+      input.className = 'music__input';
+      input.placeholder = 'https://calendar.google.com/calendar/ical/...';
+      input.setAttribute('aria-label', 'Endereço secreto iCal');
+      input.autocomplete = 'off';
+      var go = document.createElement('button');
+      go.type = 'submit';
+      go.className = 'btn btn--small btn--on';
+      go.textContent = 'Conectar';
+      form.appendChild(input);
+      form.appendChild(go);
+      var err = document.createElement('p');
+      err.className = 'order__error';
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        err.textContent = '';
+        if (!input.value.trim()) return;
+        go.disabled = true;
+        agendaPost({ url: input.value.trim() }).then(function (result) {
+          go.disabled = false;
+          if (!result.ok) err.textContent = result.error || 'Não foi possível conectar.';
+          else if (result.error) err.textContent = 'Conectou, mas o Google respondeu: ' + result.error;
+        }).catch(function () { go.disabled = false; err.textContent = 'Não foi possível conectar.'; });
+      });
+      agendaPanel.appendChild(form);
+      agendaPanel.appendChild(err);
+      var warn = document.createElement('p');
+      warn.className = 'agenda__help';
+      warn.textContent = 'Esse endereço dá acesso de leitura à sua agenda. Ele fica só neste computador, em calendar.local.json, e não vai para o GitHub.';
+      agendaPanel.appendChild(warn);
+      return;
+    }
+
+    var sub = document.createElement('p');
+    sub.className = 'agenda__sub';
+    sub.textContent = agenda.weekday.charAt(0).toUpperCase() + agenda.weekday.slice(1) + ', ' + agenda.date;
+    agendaPanel.appendChild(sub);
+
+    var chips = document.createElement('div');
+    chips.className = 'agenda__chips';
+    (agenda.markers || []).forEach(function (marker) {
+      var duty = document.createElement('span');
+      duty.className = 'chip chip--duty';
+      duty.textContent = marker.label;
+      chips.appendChild(duty);
+    });
+    var markerTitles = {};
+    (agenda.events || []).filter(function (e) { return e.allDay; }).forEach(function (e) {
+      var chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = 'Dia todo: ' + e.title;
+      chips.appendChild(chip);
+    });
+    if (chips.children.length) agendaPanel.appendChild(chips);
+
+    var now = Date.now();
+    var meetings = timedEvents();
+    var nextId = (meetings.filter(function (e) { return e.start > now; })[0] || {}).id;
+    var list = document.createElement('ul');
+    list.className = 'agenda__list';
+    if (!meetings.length) {
+      var none = document.createElement('li');
+      none.className = 'feed__empty';
+      none.textContent = 'Nenhuma reunião hoje.';
+      list.appendChild(none);
+    }
+    meetings.forEach(function (e) {
+      var li = document.createElement('li');
+      var state = e.end <= now ? ' ev--past' : (e.start <= now ? ' ev--now' : (e.id === nextId ? ' ev--next' : ''));
+      li.className = 'ev' + state;
+      var time = document.createElement('span');
+      time.className = 'ev__time';
+      time.textContent = evClock(e.start);
+      var name = document.createElement('span');
+      name.className = 'ev__title';
+      name.textContent = e.title;
+      li.appendChild(time);
+      li.appendChild(name);
+      if (e.link) {
+        var a = document.createElement('a');
+        a.className = 'ev__link';
+        a.href = e.link;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = 'Entrar';
+        li.appendChild(a);
+      }
+      var meta = document.createElement('span');
+      meta.className = 'ev__meta';
+      var bits = [evClock(e.start) + ' a ' + evClock(e.end)];
+      if (e.start <= now && now < e.end) bits.push('agora');
+      else if (e.id === nextId) bits.push('em ' + minutesText(e.start - now));
+      if (e.location) bits.push(e.location);
+      meta.textContent = bits.join(' · ');
+      li.appendChild(meta);
+      list.appendChild(li);
+    });
+    agendaPanel.appendChild(list);
+
+    if (agenda.error) {
+      var problem = document.createElement('p');
+      problem.className = 'order__error';
+      problem.textContent = 'Não consegui atualizar: ' + agenda.error + '. Mostrando o último que li.';
+      agendaPanel.appendChild(problem);
+    }
+
+    var opts = document.createElement('div');
+    opts.className = 'agenda__opts';
+    [['contextEnabled', 'Dar o contexto da agenda às agentes (por exemplo, o plantão)'], ['shareTitles', 'Incluir os títulos das reuniões nesse contexto']].forEach(function (pair) {
+      var lbl = document.createElement('label');
+      lbl.className = 'agenda__opt';
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !!(agenda.context && agenda.context[pair[0]]);
+      cb.disabled = pair[0] === 'shareTitles' && !(agenda.context && agenda.context.contextEnabled);
+      cb.addEventListener('change', function () {
+        var body = {};
+        body[pair[0]] = cb.checked;
+        agendaPost(body).catch(function () {});
+      });
+      lbl.appendChild(cb);
+      lbl.appendChild(document.createTextNode(pair[1]));
+      opts.appendChild(lbl);
+    });
+    agendaPanel.appendChild(opts);
+
+    var foot = document.createElement('div');
+    foot.className = 'agenda__foot';
+    var stamp = document.createElement('span');
+    stamp.textContent = 'Atualizada às ' + (agenda.fetchedAt ? evClock(agenda.fetchedAt) : '--:--');
+    var refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.className = 'btn btn--small';
+    refresh.textContent = 'Atualizar';
+    refresh.addEventListener('click', function () { post('/agenda/refresh'); });
+    var off = document.createElement('button');
+    off.type = 'button';
+    off.className = 'btn btn--small btn--danger';
+    off.textContent = 'Desconectar';
+    off.addEventListener('click', function () { agendaPost({ url: '' }).catch(function () {}); });
+    foot.appendChild(stamp);
+    foot.appendChild(refresh);
+    foot.appendChild(off);
+    agendaPanel.appendChild(foot);
+  }
+
+  function renderAgenda() {
+    renderAgendaChip();
+    var active = document.activeElement;
+    var typing = active && agendaPanel.contains(active) && active.tagName === 'INPUT' && active.type === 'password';
+    if (!typing || (agenda && agenda.connected)) renderAgendaPanel();
+  }
+
+  function checkMeetingAlerts() {
+    var now = Date.now();
+    timedEvents().forEach(function (e) {
+      var left = e.start - now;
+      if (left > 0 && left <= 5 * 60000 && !meetingNotified[e.id]) {
+        meetingNotified[e.id] = true;
+        notify('Reunião em ' + minutesText(left), e.title, 'waiting');
+      }
+    });
+  }
+
+  function loadAgenda() {
+    fetch('/agenda', { headers: { 'X-Office-Token': TOKEN } })
+      .then(function (res) { return res.json(); })
+      .then(function (data) { agenda = data; renderAgenda(); })
+      .catch(function () {});
+  }
+
   var MUSIC_PRESETS = [
     { id: 'chillhop', label: 'Chillhop (YouTube)', url: 'https://www.youtube.com/watch?v=5yx6BWlEVcY' },
     { id: 'lofiradio', label: 'Lo-fi rádio (YouTube)', url: 'https://www.youtube.com/watch?v=7NOSDKb0HlU' },
@@ -1955,6 +2323,8 @@ body {
     if (event.key === 'Escape' && !musicEl.classList.contains('music--closed')) setMusicOpen(false);
   });
 
+  setInterval(function () { renderAgenda(); checkMeetingAlerts(); }, 30000);
+  loadAgenda();
   setInterval(function () { if (selected) renderDetail(); }, 1000);
   setInterval(renderUsage, 30000);
   setInterval(renderHistory, 30000);

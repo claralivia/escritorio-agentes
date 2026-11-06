@@ -4,6 +4,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { createOrders } = require('./orders');
+const { createCalendar } = require('./calendar');
 
 const PORT = Number(process.env.OFFICE_PORT) || 4747;
 const HOST = '127.0.0.1';
@@ -98,6 +99,7 @@ const broadcast = (payload) => {
 const TOKEN = crypto.randomBytes(16).toString('hex');
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 const orders = createOrders({ broadcast });
+const calendar = createCalendar({ broadcast });
 
 const DEFAULT_ROOMS = [
   { id: 'recepcao', name: 'Recepção', theme: 'carpet', agents: ['claude'] },
@@ -233,6 +235,12 @@ const closeWork = (agent) => {
   todayStats(agent.id).workedMs += Date.now() - agent.workStart;
   agent.workStart = 0;
   touchHistory();
+};
+
+const hostAllowed = (req, res) => {
+  if (ALLOWED_HOSTS.has(req.headers.host) && !req.headers.origin) return true;
+  res.writeHead(403).end();
+  return false;
 };
 
 const setStatus = (agent, status, task, tool) => {
@@ -438,6 +446,24 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && url === '/agenda') {
+    if (!guarded(req, res)) return;
+    calendar.today(false).then((data) => {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(data));
+    }).catch(() => res.writeHead(500).end());
+    return;
+  }
+
+  if (req.method === 'GET' && url === '/agenda/context') {
+    if (!hostAllowed(req, res)) return;
+    calendar.contextText().then((text) => {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(text);
+    }).catch(() => res.writeHead(204).end());
+    return;
+  }
+
   if (req.method === 'GET' && url === '/sessions') {
     if (!guarded(req, res)) return;
     let list = [];
@@ -460,7 +486,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && ['/reset', '/order', '/stop', '/new-session', '/approve', '/deny', '/character', '/attach'].includes(url)) {
+  if (req.method === 'POST' && ['/reset', '/order', '/stop', '/new-session', '/approve', '/deny', '/character', '/attach', '/agenda/config', '/agenda/refresh'].includes(url)) {
     if (!guarded(req, res)) return;
     readBody(req, res, async (body) => {
       let data = {};
@@ -491,6 +517,23 @@ const server = http.createServer((req, res) => {
       if (url === '/deny') {
         const ids = Array.isArray(data.ids) ? data.ids.filter((id) => typeof id === 'string') : [];
         res.writeHead(orders.deny(data.agent, ids) ? 204 : 409).end();
+        return;
+      }
+      if (url === '/agenda/config') {
+        const saved = calendar.saveConfig({ url: data.url, contextEnabled: data.contextEnabled, shareTitles: data.shareTitles });
+        if (!saved.ok) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: saved.error }));
+          return;
+        }
+        const fresh = await calendar.refreshAndBroadcast(true);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: fresh.error || null }));
+        return;
+      }
+      if (url === '/agenda/refresh') {
+        await calendar.refreshAndBroadcast(true);
+        res.writeHead(204).end();
         return;
       }
       if (url === '/attach') {

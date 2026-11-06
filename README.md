@@ -72,6 +72,38 @@ A cena se ajusta ao tamanho da janela: ela escolhe quantas salas por linha dão 
 - **Personalizar:** clique numa agente e abra "Personalizar" para trocar cabelo, pele, blusa, saia ou calça, penteado, óculos e saia. Fica salvo em `characters.json`. "Restaurar original" desfaz.
 - **Hoje:** o painel mostra o tempo de trabalho, as tarefas concluídas e a quantidade de ações de cada agente no dia. Os dados ficam em `history.json` (30 dias).
 
+## Agenda do dia
+
+O painel "Agenda de hoje" mostra as reuniões do dia da sua agenda do Google, com horário, o botão "Entrar" (Meet, Zoom ou Teams) e o local. A reunião em andamento fica em verde, a próxima em azul e as que já passaram esmaecem. Eventos de dia inteiro viram etiquetas, e o resumo no topo da página diz "Próxima às 14:00 (em 25 min)". Com os avisos ligados, o navegador avisa 5 minutos antes de cada reunião.
+
+**Como conectar:** no Google Agenda, abra as configurações da sua agenda, vá em "Integrar agenda" e copie o "Endereço secreto no formato iCal". Cole no painel e clique em "Conectar". Se esse campo não aparecer numa conta do Google Workspace, o administrador precisa liberar o compartilhamento da agenda.
+
+- O endereço dá acesso de leitura à sua agenda. Ele fica em `calendar.local.json`, que está no `.gitignore`, e só o servidor local o usa. A página nunca recebe o endereço. Só aceita endereços que começam com `https://calendar.google.com/calendar/ical/`.
+- Não usa o conector do Google Agenda do Claude, não gasta tokens e não depende de qual conta do Claude está ativa. A agenda é atualizada a cada 5 minutos, e o botão "Atualizar" força na hora.
+- Entende eventos que se repetem (diários, semanais, mensais, anuais, com exceções e ocorrências movidas), fusos horários, eventos recusados e cancelados. Não trata regras raras de repetição (`BYSETPOS`) nem eventos de vários dias que se repetem.
+
+**Plantões e contexto para as agentes:** o servidor reconhece eventos pelo título (em `calendar.js`, a lista `DEFAULT_MARKERS`; para trocar, ponha `markers` em `calendar.local.json`). Por padrão reconhece eventos com "plantão" no título e mostra uma etiqueta amarela. Isso vale para qualquer sessão do Claude Code aberta na pasta de trabalho, não só para as ordens do painel: o hook `agenda-context.js`, ligado em `SessionStart`, injeta um resumo curto no início de cada sessão, por exemplo:
+
+```
+Contexto da agenda de hoje (sexta-feira, 06/11), vindo do Google Agenda:
+Hoje é dia de plantão.
+Reuniões hoje: 6, entre 09:15 e 18:30.
+```
+
+- **Por padrão não vão os títulos das reuniões**, só a quantidade e o intervalo, porque a agenda pode ter assuntos que não precisam ir para o modelo. A opção "Incluir os títulos das reuniões nesse contexto" liga isso.
+- A opção "Dar o contexto da agenda às agentes" desliga todo o contexto. Sem agenda conectada, o hook não escreve nada.
+- O ligamento do hook no `settings.local.json`:
+
+  ```json
+  {
+    "hooks": {
+      "SessionStart": [
+        { "hooks": [ { "type": "command", "command": "node \"C:/caminho/para/escritorio-agentes/agenda-context.js\"", "shell": "bash", "timeout": 5 } ] }
+      ]
+    }
+  }
+  ```
+
 ## Música
 
 O botão "♪ Música" abre um mini-player no canto da tela, com atalhos para três transmissões de lo-fi e synthwave no YouTube e uma playlist de lo-fi no Spotify. Também dá para colar um link do YouTube (vídeo, transmissão ao vivo ou playlist) ou do Spotify (playlist, álbum, música, artista ou podcast). Fechar o painel não para a música, e "Parar música" encerra.
