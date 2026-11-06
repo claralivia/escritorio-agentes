@@ -564,6 +564,28 @@ body {
   overflow-wrap: anywhere;
 }
 
+.approval--handoff {
+  border-color: var(--cyan);
+  background: rgba(8, 200, 230, .08);
+}
+
+.approval--handoff .approval__title { color: var(--cyan); }
+
+.handoff__task {
+  width: 100%;
+  min-height: 58px;
+  margin: 0 0 6px;
+  padding: 6px;
+  border: 1px solid var(--navy-line);
+  border-radius: 6px;
+  background: var(--navy);
+  color: var(--text);
+  font: 400 12px/1.4 var(--font-body);
+  resize: vertical;
+}
+
+.handoff__task:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+
 .talk__item--order { background: var(--cobalt); }
 .talk__item--tool { color: var(--text-muted); font-family: var(--font-mono); }
 .talk__item--denied,
@@ -908,6 +930,8 @@ body {
   var runningSet = {};
   var talks = {};
   var approvals = {};
+  var handoffs = {};
+  var handoffEl = null;
   var sessionsInfo = {};
   var sessionNameEl = null;
   var pickerOpen = false;
@@ -996,6 +1020,10 @@ body {
 
   function hasApproval(id) {
     return !!(approvals[id] && approvals[id].length);
+  }
+
+  function hasHandoff(id) {
+    return !!(handoffs[id] && handoffs[id].length);
   }
 
   function post(url, body) {
@@ -1145,6 +1173,7 @@ body {
           renderDetail();
           buildOrderBox();
           buildCustomBox();
+          document.getElementById('detail').scrollIntoView({ block: 'start' });
         });
         var dot = document.createElement('span');
         dot.className = 'plate__dot';
@@ -1184,12 +1213,12 @@ body {
     Array.prototype.forEach.call(seatsEl.children, function (seat) {
       var agent = agents[seat.dataset.id];
       if (!agent) return;
-      var needs = hasApproval(agent.id);
+      var needs = hasApproval(agent.id) || hasHandoff(agent.id);
       seat.className = 'seat seat--' + agent.status + (needs ? ' seat--approval' : '') + (selected === agent.id ? ' seat--selected' : '');
       seat.querySelector('.plate__name').textContent = label(agent);
       seat.querySelector('.plate__mode').textContent = agent.id === MAIN_ID ? '' : (agent.mode === 'read' ? '👁' : '✎');
       seat.querySelector('.plate').title = (agent.role || label(agent)) + ' · modo ' + modeText(agent);
-      seat.querySelector('.bubble').textContent = needs ? 'precisa de aprovação' : (agent.task || statusText(agent.status));
+      seat.querySelector('.bubble').textContent = needs ? (hasHandoff(agent.id) ? 'quer passar para ' + handoffs[agent.id][0].to : 'precisa de aprovação') : (agent.task || statusText(agent.status));
       if (agent.status === 'working') perRoom[seat.dataset.room] = (perRoom[seat.dataset.room] || 0) + 1;
     });
     Object.keys(roomLabelEls).forEach(function (id) {
@@ -1405,6 +1434,53 @@ body {
     updateOrderControls();
   }
 
+  function renderHandoffs() {
+    if (!handoffEl) return;
+    handoffEl.textContent = '';
+    (handoffs[selected] || []).forEach(function (item) {
+      var box = document.createElement('div');
+      box.className = 'approval approval--handoff';
+      var title = document.createElement('p');
+      title.className = 'approval__title';
+      title.textContent = 'Passar para ' + item.to + '?';
+      var info = document.createElement('p');
+      info.className = 'approval__warn';
+      info.textContent = selected + ' terminou e sugere esta tarefa. Ao enviar, ' + item.to + ' trabalha com o limite da conta ativa. Repasse ' + item.hop + ' de 3 nesta cadeia.';
+      var area = document.createElement('textarea');
+      area.className = 'handoff__task';
+      area.value = item.task;
+      area.setAttribute('aria-label', 'Tarefa para ' + item.to);
+      var actions = document.createElement('div');
+      actions.className = 'order__actions';
+      var send = document.createElement('button');
+      send.type = 'button';
+      send.className = 'btn btn--small btn--on';
+      send.textContent = 'Enviar para ' + item.to;
+      var err = document.createElement('p');
+      err.className = 'order__error';
+      send.addEventListener('click', function () {
+        err.textContent = '';
+        post('/handoff/approve', { agent: selected, id: item.id, task: area.value }).then(function (res) {
+          if (res.status === 202) return null;
+          return res.json().then(function (body) { err.textContent = body.error || 'erro ' + res.status; });
+        }).catch(function () { err.textContent = 'não foi possível enviar'; });
+      });
+      var no = document.createElement('button');
+      no.type = 'button';
+      no.className = 'btn btn--small btn--danger';
+      no.textContent = 'Recusar';
+      no.addEventListener('click', function () { post('/handoff/deny', { agent: selected, id: item.id }); });
+      actions.appendChild(send);
+      actions.appendChild(no);
+      box.appendChild(title);
+      box.appendChild(info);
+      box.appendChild(area);
+      box.appendChild(actions);
+      box.appendChild(err);
+      handoffEl.appendChild(box);
+    });
+  }
+
   function sessionLabel(agent) {
     var info = sessionsInfo[agent];
     if (!info) return 'conversa nova';
@@ -1522,6 +1598,7 @@ body {
     orderBox.textContent = '';
     talkEl = null;
     approvalsEl = null;
+    handoffEl = null;
     sessionNameEl = null;
     sendBtn = null;
     if (!selected) return;
@@ -1591,6 +1668,8 @@ body {
     error.className = 'order__error';
     approvalsEl = document.createElement('div');
     approvalsEl.className = 'approvals';
+    handoffEl = document.createElement('div');
+    handoffEl.className = 'approvals';
     talkEl = document.createElement('ul');
     talkEl.className = 'talk';
     talkEl.setAttribute('aria-live', 'polite');
@@ -1621,10 +1700,12 @@ body {
     box.appendChild(actions);
     box.appendChild(error);
     box.appendChild(approvalsEl);
+    box.appendChild(handoffEl);
     box.appendChild(talkEl);
     orderBox.appendChild(box);
     (talks[selected] || []).forEach(addTalk);
     renderApprovals();
+    renderHandoffs();
     updateOrderControls();
   }
 
@@ -1868,6 +1949,7 @@ body {
         talks = (data.orders && data.orders.transcripts) || {};
         approvals = (data.orders && data.orders.approvals) || {};
         sessionsInfo = (data.orders && data.orders.sessions) || {};
+        handoffs = (data.orders && data.orders.handoffs) || {};
         runningSet = {};
         ((data.orders && data.orders.running) || []).forEach(function (id) { runningSet[id] = true; });
         usageReady = false;
@@ -1903,6 +1985,16 @@ body {
           sessionNameEl.appendChild(document.createTextNode(sessionLabel(data.agent)));
           sessionNameEl.title = data.info ? data.info.id : '';
         }
+      }
+      if (data.type === 'handoffs') {
+        var hadHandoff = hasHandoff(data.agent);
+        handoffs[data.agent] = data.list;
+        refreshSeats();
+        if (selected === data.agent) renderHandoffs();
+        if (data.list.length && !hadHandoff) notify(data.agent + ' quer passar a tarefa', 'Para ' + data.list[0].to + ': ' + data.list[0].task.slice(0, 80), 'waiting');
+      }
+      if (data.type === 'handoff-go') {
+        OfficeScene.sendEnvelope(data.from, data.to);
       }
       if (data.type === 'approvals') {
         var hadBefore = hasApproval(data.agent);
@@ -2020,7 +2112,11 @@ body {
       connect.type = 'button';
       connect.className = 'btn btn--small';
       connect.textContent = '📅 Conectar agenda';
-      connect.addEventListener('click', function () { agendaPanel.scrollIntoView({ block: 'start' }); });
+      connect.addEventListener('click', function () {
+        agendaOpen = !agendaOpen;
+        renderAgendaPanel();
+        if (agendaOpen) agendaPanel.scrollIntoView({ block: 'start' });
+      });
       agendaChip.appendChild(connect);
       return;
     }
@@ -2050,8 +2146,12 @@ body {
     });
   }
 
+  var agendaOpen = false;
+
   function renderAgendaPanel() {
     agendaPanel.textContent = '';
+    agendaPanel.hidden = !(agenda && agenda.connected) && !agendaOpen;
+    if (agendaPanel.hidden) return;
     var title = document.createElement('h2');
     title.className = 'panel__title';
     title.textContent = 'Agenda de hoje';

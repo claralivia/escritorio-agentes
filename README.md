@@ -127,6 +127,14 @@ Clique no nome de um agente liberado, escreva a tarefa e envie. O servidor roda 
    - `orderable`: os agentes liberados, cada um com `allowedTools` (o que roda sem pedir) e `disallowedTools`. O que não estiver liberado é negado e aparece como "bloqueado por permissão".
 2. Reinicie o servidor.
 
+Repasse de tarefas entre agentes:
+
+- Quando uma agente termina e entende que outra deveria continuar, ela pede o repasse. Aparece um balão âmbar "quer passar para X" na mesa dela e, ao clicar nela, um cartão "Passar para X?" com a tarefa já escrita e editável. **Nada passa sozinho**: cada repasse usa o limite da conta ativa, então você aprova.
+- **Enviar** roda a agente de destino com a tarefa e com a resposta da primeira como contexto (até 3000 caracteres). Um envelope voa da mesa de uma até a da outra. **Recusar** descarta.
+- Como a agente sabe pedir: a cada ordem o servidor acrescenta ao prompt dela uma instrução curta (`--append-system-prompt`) com a lista das outras agentes liberadas e o formato `[[PASSAR para=nome]] tarefa`. A linha é escondida da conversa e vira o cartão. A linha só vale sozinha em uma linha, no começo dela.
+- **Proteções contra laço e gasto:** no máximo 3 repasses seguidos, nunca para quem já participou da cadeia, nunca para si mesma, no máximo 3 pedidos por execução, e só para agentes que estão em `orderable`. Uma ordem que você dá à mão começa uma cadeia nova. Para desligar tudo, ponha `"handoff": false` no `config.local.json`.
+- A agente de destino só começa se estiver parada. Cada uma continua com as suas próprias permissões: o que ela não pode fazer ainda cai no cartão de aprovação.
+
 Escolher a sessão de cada agente:
 
 - Em "Sessão", o botão "Trocar sessão" abre a lista das sessões da pasta de trabalho (as 50 mais recentes), com título, idade, tamanho e busca pelo título. O título é o que o Claude Code gerou para a sessão.

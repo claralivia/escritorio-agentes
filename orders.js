@@ -18,6 +18,11 @@ const MAX_ORDER_CHARS = 4000;
 const MAX_SUMMARY = 300;
 const AGENT_NAME = /^[A-Za-z0-9_-]+$/;
 const SHELL_SPECIAL = /[()*\r\n]/;
+const MAX_HOPS = 3;
+const MAX_TASK = 1500;
+const MAX_CONTEXT = 3000;
+const MAX_HANDOFFS_PER_RUN = 3;
+const HANDOFF_LINE = /^[ \t]*\[\[PASSAR[ \t]+para=([A-Za-z0-9_-]+)\]\][ \t]*(.*)$/gim;
 const STRIPPED_ENV = [
   'ANTHROPIC_API_KEY',
   'ANTHROPIC_AUTH_TOKEN',
@@ -94,6 +99,15 @@ const buildApproval = (denial) => {
 
 const unique = (list) => [...new Set(list.filter(Boolean))];
 
+const extractHandoffs = (text) => {
+  const found = [];
+  const clean = String(text || '').replace(HANDOFF_LINE, (line, to, task) => {
+    found.push({ to, task: task.trim() });
+    return '';
+  }).replace(/\n{3,}/g, '\n\n').trim();
+  return { clean, found };
+};
+
 const readChunk = (file, start, length) => {
   const fd = fs.openSync(file, 'r');
   try {
@@ -132,13 +146,16 @@ const titleOf = (file, size) => {
   }
 };
 
-const createOrders = ({ broadcast }) => {
+const createOrders = ({ broadcast, roster }) => {
   const config = loadConfig();
   const claudePath = resolveClaude(config.claudePath);
   const sessions = readJson(SESSIONS_FILE, {});
   const transcripts = new Map();
   const running = new Map();
   const pending = new Map();
+  const handoffs = new Map();
+  const hops = new Map();
+  const chains = new Map();
   const sessionAllow = new Map();
   let accountCache = { at: 0, value: null };
 
@@ -163,6 +180,20 @@ const createOrders = ({ broadcast }) => {
     if (list.length) pending.set(agent, list);
     else pending.delete(agent);
     broadcast({ type: 'approvals', agent, list });
+  };
+
+  const setHandoffs = (agent, list) => {
+    if (list.length) handoffs.set(agent, list);
+    else handoffs.delete(agent);
+    broadcast({ type: 'handoffs', agent, list });
+  };
+
+  const protocolText = (agent) => {
+    if (config.handoff === false) return '';
+    const others = (roster ? roster() : []).filter((item) => item.id !== agent && config.orderable[item.id]);
+    if (!others.length) return '';
+    const list = others.map((item) => `${item.id}: ${String(item.role || '').replace(/\s+/g, ' ').trim()}`).join(' | ');
+    return `Você trabalha num escritório de agentes. Se, depois de concluir a sua parte, outra agente precisar continuar o trabalho, termine a resposta com uma linha por repasse, neste formato exato: [[PASSAR para=nome-da-agente]] tarefa em uma frase, com o contexto necessário. Só peça repasse quando fizer sentido e nunca para você mesma. A Clara aprova cada repasse antes de ele acontecer. Agentes disponíveis: ${list}`;
   };
 
   const getAccount = () =>
@@ -209,8 +240,13 @@ const createOrders = ({ broadcast }) => {
     if (data.type === 'assistant' && data.message && Array.isArray(data.message.content)) {
       data.message.content.forEach((block) => {
         if (block.type === 'text' && block.text) {
-          state.lastText = block.text;
-          note(agent, 'text', block.text);
+          const parsed = extractHandoffs(block.text);
+          state.lastRaw = block.text;
+          state.handoffs.push(...parsed.found);
+          if (parsed.clean) {
+            state.lastText = parsed.clean;
+            note(agent, 'text', parsed.clean);
+          }
         }
         if (block.type === 'tool_use') note(agent, 'tool', describeToolUse(block));
       });
@@ -224,10 +260,18 @@ const createOrders = ({ broadcast }) => {
       note(agent, 'denied', `precisa de aprovação: ${approval.label}`);
     });
     if (data.is_error) note(agent, 'error', data.result || 'a execução terminou com erro');
-    if (!data.is_error && data.result && data.result !== state.lastText) note(agent, 'text', data.result);
+    if (!data.is_error && data.result && data.result !== state.lastRaw) {
+      const parsed = extractHandoffs(data.result);
+      state.handoffs.push(...parsed.found);
+      if (parsed.clean && parsed.clean !== state.lastText) {
+        state.lastText = parsed.clean;
+        note(agent, 'text', parsed.clean);
+      }
+    }
   };
 
-  const run = async (agent, prompt, shown, extraAllowed) => {
+  const run = async (agent, prompt, shown, extraAllowed, meta) => {
+    const info = meta || { hop: hops.get(agent) || 0, chain: chains.get(agent) || [agent] };
     const rule = config.orderable[agent];
     if (!AGENT_NAME.test(agent) || !rule) return { status: 403, error: 'agente não liberado para receber ordens' };
     if (!claudePath) return { status: 500, error: 'executável do claude não encontrado' };
@@ -250,6 +294,8 @@ const createOrders = ({ broadcast }) => {
       '--verbose',
       '--permission-prompts', 'none',
     ];
+    const protocol = protocolText(agent);
+    if (protocol) args.push('--append-system-prompt', protocol);
     if (session.started && session.fork) args.push('--fork-session');
     if (allowed.length) args.push('--allowedTools', allowed.join(','));
     if (denied.length) args.push('--disallowedTools', denied.join(','));
@@ -261,11 +307,14 @@ const createOrders = ({ broadcast }) => {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     running.set(agent, child);
+    hops.set(agent, info.hop);
+    chains.set(agent, info.chain);
+    setHandoffs(agent, []);
     setPending(agent, []);
     setRunning(agent, true);
     note(agent, 'order', shown);
 
-    const state = { sawSession: false, sessionId: '', lastText: '', denials: [] };
+    const state = { sawSession: false, sessionId: '', lastText: '', lastRaw: '', denials: [], handoffs: [] };
     let buffer = '';
     let stderr = '';
     const timer = setTimeout(() => child.kill(), RUN_TIMEOUT_MS);
@@ -304,6 +353,40 @@ const createOrders = ({ broadcast }) => {
         return true;
       }));
       note(agent, 'done', 'ordem concluída');
+      const created = [];
+      const seenHandoff = new Set();
+      state.handoffs.forEach((item) => {
+        const key = `${item.to}|${item.task}`;
+        if (seenHandoff.has(key)) return;
+        seenHandoff.add(key);
+        if (created.length >= MAX_HANDOFFS_PER_RUN) return;
+        if (item.to === agent || !config.orderable[item.to] || config.handoff === false) {
+          note(agent, 'error', `repasse ignorado: ${item.to} não está disponível`);
+          return;
+        }
+        if (info.chain.includes(item.to)) {
+          note(agent, 'error', `repasse para ${item.to} ignorado: ela já participou desta cadeia`);
+          return;
+        }
+        if (info.hop + 1 > MAX_HOPS) {
+          note(agent, 'error', `repasse para ${item.to} ignorado: limite de ${MAX_HOPS} repasses seguidos`);
+          return;
+        }
+        if (!item.task || item.task.length > MAX_TASK) {
+          note(agent, 'error', `repasse para ${item.to} ignorado: tarefa vazia ou longa demais`);
+          return;
+        }
+        created.push({
+          id: crypto.randomUUID(),
+          from: agent,
+          to: item.to,
+          task: item.task,
+          hop: info.hop + 1,
+          chain: [...info.chain, item.to],
+          context: state.lastText.slice(0, MAX_CONTEXT),
+        });
+      });
+      if (created.length) setHandoffs(agent, created);
     });
     child.stdin.end(prompt);
     return { status: 202 };
@@ -312,7 +395,32 @@ const createOrders = ({ broadcast }) => {
   const start = async (agent, text) => {
     const order = typeof text === 'string' ? text.trim() : '';
     if (!order || order.length > MAX_ORDER_CHARS) return { status: 400, error: 'ordem vazia ou longa demais' };
-    return run(agent, order, order, []);
+    return run(agent, order, order, [], { hop: 0, chain: [agent] });
+  };
+
+  const handoffApprove = async (agent, id, editedTask) => {
+    const list = handoffs.get(agent) || [];
+    const item = list.find((entry) => entry.id === id);
+    if (!item) return { status: 404, error: 'repasse não encontrado' };
+    const task = typeof editedTask === 'string' && editedTask.trim() ? editedTask.trim() : item.task;
+    if (task.length > MAX_TASK) return { status: 400, error: 'tarefa longa demais' };
+    if (running.has(item.to)) return { status: 409, error: `${item.to} está trabalhando, espere terminar` };
+    const prompt = `${agent} passou esta tarefa para você: ${task}\n\nResposta de ${agent}, para contexto:\n${item.context || '(sem resposta registrada)'}`;
+    const result = await run(item.to, prompt, `Recebido de ${agent}: ${task}`, [], { hop: item.hop, chain: item.chain });
+    if (result.status !== 202) return result;
+    setHandoffs(agent, (handoffs.get(agent) || []).filter((entry) => entry.id !== id));
+    note(agent, 'done', `Repassado para ${item.to}`);
+    broadcast({ type: 'handoff-go', from: agent, to: item.to });
+    return result;
+  };
+
+  const handoffDeny = (agent, id) => {
+    const list = handoffs.get(agent) || [];
+    const rest = list.filter((entry) => entry.id !== id);
+    if (rest.length === list.length) return false;
+    setHandoffs(agent, rest);
+    note(agent, 'error', 'repasse recusado por você');
+    return true;
   };
 
   const approve = async (agent, ids, scope) => {
@@ -353,6 +461,9 @@ const createOrders = ({ broadcast }) => {
     sessionAllow.delete(agent);
     saveSessions();
     setPending(agent, []);
+    setHandoffs(agent, []);
+    hops.delete(agent);
+    chains.delete(agent);
     broadcast({ type: 'order-reset', agent });
     broadcast({ type: 'session', agent, info: null });
     return true;
@@ -424,10 +535,11 @@ const createOrders = ({ broadcast }) => {
     running: [...running.keys()],
     transcripts: Object.fromEntries(transcripts),
     approvals: Object.fromEntries(pending),
+    handoffs: Object.fromEntries(handoffs),
     sessions: Object.fromEntries(Object.keys(sessions).map((agent) => [agent, sessionInfo(agent)])),
   });
 
-  return { start, approve, deny, stop, newSession, attach, listSessions, snapshot, getAccount };
+  return { start, approve, deny, handoffApprove, handoffDeny, stop, newSession, attach, listSessions, snapshot, getAccount };
 };
 
 module.exports = { createOrders };

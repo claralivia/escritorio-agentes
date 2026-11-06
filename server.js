@@ -98,7 +98,10 @@ const broadcast = (payload) => {
 
 const TOKEN = crypto.randomBytes(16).toString('hex');
 const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
-const orders = createOrders({ broadcast });
+const orders = createOrders({
+  broadcast,
+  roster: () => [...agents.values()].map((agent) => ({ id: agent.id, role: agent.role })),
+});
 const calendar = createCalendar({ broadcast });
 
 const DEFAULT_ROOMS = [
@@ -486,7 +489,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && ['/reset', '/order', '/stop', '/new-session', '/approve', '/deny', '/character', '/attach', '/agenda/config', '/agenda/refresh'].includes(url)) {
+  if (req.method === 'POST' && ['/reset', '/order', '/stop', '/new-session', '/approve', '/deny', '/character', '/attach', '/agenda/config', '/agenda/refresh', '/handoff/approve', '/handoff/deny'].includes(url)) {
     if (!guarded(req, res)) return;
     readBody(req, res, async (body) => {
       let data = {};
@@ -517,6 +520,16 @@ const server = http.createServer((req, res) => {
       if (url === '/deny') {
         const ids = Array.isArray(data.ids) ? data.ids.filter((id) => typeof id === 'string') : [];
         res.writeHead(orders.deny(data.agent, ids) ? 204 : 409).end();
+        return;
+      }
+      if (url === '/handoff/approve') {
+        const result = await orders.handoffApprove(data.agent, data.id, data.task);
+        res.writeHead(result.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: result.error || null }));
+        return;
+      }
+      if (url === '/handoff/deny') {
+        res.writeHead(orders.handoffDeny(data.agent, data.id) ? 204 : 409).end();
         return;
       }
       if (url === '/agenda/config') {

@@ -26,6 +26,7 @@
   var FRAMES = [['#ff9db1', '#ffd6e0'], ['#7fdcea', '#d7f5fb'], ['#f5b301', '#ffe9a6'], ['#a5f3c0', '#dcfae8']];
 
   var overrides = {};
+  var effects = [];
   var actors = {};
   var actorLay = null;
   var lastT = 0;
@@ -38,6 +39,10 @@
 
   function setCharacters(map) {
     overrides = map || {};
+  }
+
+  function sendEnvelope(from, to) {
+    effects.push({ from: from, to: to, t0: performance.now() });
   }
 
   function look(id) {
@@ -772,6 +777,42 @@
       }
     });
 
+    var seats = seatMap(lay);
+    effects = effects.filter(function (fx) { return time - fx.t0 < 2300; });
+    effects.forEach(function (fx) {
+      var a = seats[fx.from];
+      var b = seats[fx.to];
+      if (!a || !b) return;
+      var ax = a.seat.x + 34;
+      var ay = a.seat.y + 14;
+      var bx = b.seat.x + 34;
+      var by = b.seat.y + 14;
+      var t = (time - fx.t0) / 1800;
+      var k;
+      if (t < 1) {
+        var e = t * t * (3 - 2 * t);
+        var x = ax + (bx - ax) * e;
+        var y = ay + (by - ay) * e - Math.sin(Math.PI * e) * 22;
+        for (k = 1; k <= 4; k += 1) {
+          var te = Math.max(0, e - k * 0.04);
+          R(ax + (bx - ax) * te, ay + (by - ay) * te - Math.sin(Math.PI * te) * 22 + 2, 2, 2, 'rgba(255,255,255,' + (0.6 - k * 0.12).toFixed(2) + ')');
+        }
+        R(x - 6, y - 4, 12, 9, '#5a67a8');
+        R(x - 5, y - 3, 10, 7, '#ffffff');
+        for (k = 0; k < 5; k += 1) {
+          R(x - 5 + k, y - 3 + k, 1, 1, '#5a67a8');
+          R(x + 4 - k, y - 3 + k, 1, 1, '#5a67a8');
+        }
+        R(x - 1, y + 1, 2, 2, '#ff5c3a');
+        return;
+      }
+      var burst = (t - 1) / 0.28;
+      for (k = 0; k < 6; k += 1) {
+        var ang = k / 6 * Math.PI * 2;
+        R(bx + Math.cos(ang) * (4 + burst * 12), by + Math.sin(ang) * (4 + burst * 12), 2, 2, CONFETTI[k % 5]);
+      }
+    });
+
     if (day < 0.98) {
       R(0, 0, lay.w, lay.h, 'rgba(10,14,50,' + ((1 - day) * 0.42).toFixed(3) + ')');
       var glow = (1 - day);
@@ -791,6 +832,7 @@
     draw: draw,
     rectOf: rectOf,
     setCharacters: setCharacters,
+    sendEnvelope: sendEnvelope,
     look: look,
     ROOM_W: ROOM_W,
     PALETTE: { skins: SKINS, hairs: HAIRS, styles: STYLES, tops: TOPS, bottoms: BOTTOMS }
