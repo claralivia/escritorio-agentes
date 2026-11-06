@@ -2164,10 +2164,15 @@ body {
     });
     agendaPanel.appendChild(list);
 
-    if (agenda.error) {
+    if (agenda.urlKind === 'public') {
+      var wrong = document.createElement('p');
+      wrong.className = 'order__error';
+      wrong.textContent = 'O endereço conectado é o público, que só funciona se a agenda for pública. Clique em "Desconectar" e cole o "Endereço secreto no formato iCal" (tem "private-" e uma sequência longa no meio).';
+      agendaPanel.appendChild(wrong);
+    } else if (agenda.error) {
       var problem = document.createElement('p');
       problem.className = 'order__error';
-      problem.textContent = 'Não consegui atualizar: ' + agenda.error + '. Mostrando o último que li.';
+      problem.textContent = 'Não consegui atualizar: ' + agenda.error + (agenda.hasData ? '. Mostrando o último que li.' : '.');
       agendaPanel.appendChild(problem);
     }
 

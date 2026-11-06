@@ -5,6 +5,7 @@ const path = require('path');
 
 const CONFIG_FILE = path.join(__dirname, 'calendar.local.json');
 const URL_PATTERN = /^https:\/\/calendar\.google\.com\/calendar\/ical\/[^\s"'<>]+\.ics$/i;
+const PUBLIC_PATTERN = /\/ical\/[^/]+\/public\/basic\.ics/i;
 const LOCAL_PATTERN = /^http:\/\/127\.0\.0\.1:\d+\/[^\s"'<>]*$/i;
 const CACHE_MS = 5 * 60 * 1000;
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -394,6 +395,9 @@ const createCalendar = ({ broadcast }) => {
     const next = { ...current };
     if (typeof patch.url === 'string') {
       const url = patch.url.trim();
+      if (PUBLIC_PATTERN.test(url)) {
+        return { ok: false, error: 'Esse é o endereço público, que só funciona se a agenda for pública. Use o "Endereço secreto no formato iCal": ele tem "private-" e uma sequência longa no meio.' };
+      }
       if (url && !URL_PATTERN.test(url) && !(process.env.OFFICE_ALLOW_LOCAL_ICS === '1' && LOCAL_PATTERN.test(url))) {
         return { ok: false, error: 'Cole o endereço secreto em formato iCal (começa com https://calendar.google.com/calendar/ical/ e termina em .ics).' };
       }
@@ -447,6 +451,8 @@ const createCalendar = ({ broadcast }) => {
     return {
       connected: true,
       fetchedAt: cache.at,
+      hasData: !!cache.text,
+      urlKind: PUBLIC_PATTERN.test(cfg.url) ? 'public' : 'secret',
       error,
       weekday: WEEKDAY_NAMES[now.getDay()],
       date: `${pad2(now.getDate())}/${pad2(now.getMonth() + 1)}`,
