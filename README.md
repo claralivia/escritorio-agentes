@@ -4,6 +4,8 @@ Página local em pixel art que mostra os agentes do Claude Code trabalhando, com
 
 A visualização funciona com os hooks, sem login nem custo extra. Agentes liberados em `config.local.json` também recebem tarefas pela própria página, com aprovação de permissões (veja "Ordens pelo escritório").
 
+![Escritório com os agentes trabalhando (demonstração)](docs/escritorio.png)
+
 ## Requisitos
 
 - Node 20 ou superior. Não há dependências para instalar.
