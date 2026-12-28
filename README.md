@@ -63,13 +63,15 @@ Para montar as suas salas, adicione `rooms` ao `config.local.json`. Cada sala te
 
 O desenho fica em `public/scene.js` (pixel art em canvas, sem imagens). As personagens são todas mulheres, e o cabelo, a pele, a roupa e os acessórios de cada uma saem do nome da agente, então não mudam entre aberturas.
 
+O visual é de escritório aconchegante: madeira, papel de parede, cortinas, luzinhas e um cantinho de descanso no chão que sobra em cada sala.
+
 A cena se ajusta ao tamanho da janela: ela escolhe quantas salas por linha dão o maior tamanho e não tem barra de rolagem.
 
 ## Vida no escritório
 
 - **Passeios:** agentes paradas que ficam na fileira de baixo da sala passam pelo corredor, às vezes entram na sala ao lado e voltam. Quando recebem trabalho, voltam e sentam. Também tomam café de vez em quando.
 - **Dia e noite:** o escritório escurece à noite, as janelas mostram estrelas e lua, e as luminárias acendem. Para ver outro horário, abra `http://127.0.0.1:4747/?hora=22`.
-- **Detalhes:** relógio de parede com a hora real, quadros, bebedouro, cafeteira e uma gata dormindo na recepção.
+- **Detalhes:** relógio de parede com a hora real, quadros, bebedouro, cafeteira e gatinhos dormindo pelas salas.
 - **Modo de cada agente:** um ícone na etiqueta mostra se ela só lê (👁) ou também escreve (✎), a partir das ferramentas do arquivo dela em `~/.claude/agents`.
 - **Personalizar:** clique numa agente e abra "Personalizar" para trocar cabelo, pele, blusa, saia ou calça, penteado, óculos e saia. Fica salvo em `characters.json`. "Restaurar original" desfaz.
 - **Hoje:** o painel mostra o tempo de trabalho, as tarefas concluídas e a quantidade de ações de cada agente no dia. Os dados ficam em `history.json` (30 dias).
